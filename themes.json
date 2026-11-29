@@ -1,0 +1,20 @@
+{
+  "sakura": {
+    "name": "Sakura Pink",
+    "mode": "light",
+    "vars": {
+      "--nv-bg": "rgba(255,241,247,.9)",
+      "--nv-accent": "#ff4f8b",
+      "--nv-accent2": "#a855f7",
+      "--nv-text": "#3b1226",
+      "--nv-sub": "#8a5a72",
+      "--nv-border": "rgba(255,79,139,.4)",
+      "--nv-glow": "0 2px 14px rgba(255,79,139,.3)",
+      "--nv-card": "rgba(255,79,139,.07)",
+      "--nv-line": "rgba(59,18,38,.12)",
+      "--nv-sheet": "rgba(255,246,250,.97)",
+      "--nv-hi": "rgba(255,79,139,.14)",
+      "--nv-fx": "radial-gradient(circle at 90% 0%,rgba(168,85,247,.16),transparent 45%),radial-gradient(circle at 0% 100%,rgba(255,79,139,.16),transparent 45%)"
+    }
+  }
+}
