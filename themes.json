@@ -1,0 +1,80 @@
+{
+  "nebula": {
+    "name": "Cosmic Nebula",
+    "mode": "dark",
+    "vars": {
+      "--cy": "#38f2ff",
+      "--ac2": "#ff5cf4",
+      "--bg": "#05030e",
+      "--pn": "#0d0924",
+      "--tx": "#eef2ff",
+      "--mu": "#948ec2",
+      "--glow": "0 0 16px #38f2ff55"
+    }
+  },
+  "andromeda": {
+    "name": "Andromeda Blue",
+    "mode": "dark",
+    "vars": {
+      "--cy": "#60a5fa",
+      "--ac2": "#c084fc",
+      "--bg": "#030714",
+      "--pn": "#08122b",
+      "--tx": "#e0f2fe",
+      "--mu": "#7dd3fc",
+      "--glow": "0 0 16px #60a5fa55"
+    }
+  },
+  "supernova": {
+    "name": "Supernova Gold",
+    "mode": "dark",
+    "vars": {
+      "--cy": "#fbbf24",
+      "--ac2": "#fb7185",
+      "--bg": "#0b0409",
+      "--pn": "#1d0a16",
+      "--tx": "#fff1f2",
+      "--mu": "#fda4af",
+      "--glow": "0 0 16px #fbbf2455"
+    }
+  },
+  "eventhorizon": {
+    "name": "Event Horizon",
+    "mode": "dark",
+    "vars": {
+      "--cy": "#2dd4bf",
+      "--ac2": "#818cf8",
+      "--bg": "#02040a",
+      "--pn": "#070d1c",
+      "--tx": "#f0fdfa",
+      "--mu": "#5eead4",
+      "--glow": "0 0 16px #2dd4bf55"
+    }
+  },
+  "astral": {
+    "name": "Astral Magenta",
+    "mode": "dark",
+    "vars": {
+      "--cy": "#e879f9",
+      "--ac2": "#38bdf8",
+      "--bg": "#080310",
+      "--pn": "#150826",
+      "--tx": "#fae8ff",
+      "--mu": "#d8b4fe",
+      "--glow": "0 0 16px #e879f955"
+    }
+  },
+  "void": {
+    "name": "Deep Space Void",
+    "mode": "dark",
+    "vars": {
+      "--cy": "#a5f3fc",
+      "--ac2": "#94a3b8",
+      "--bg": "#020308",
+      "--pn": "#090d16",
+      "--tx": "#f8fafc",
+      "--mu": "#94a3b8",
+      "--glow": "0 0 16px #a5f3fc44"
+    }
+  }
+}
