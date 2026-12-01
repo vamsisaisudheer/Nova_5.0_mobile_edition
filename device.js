@@ -219,6 +219,13 @@
     });
   }
 
+  async function doPlay(query, app) {
+    var r = await Dev.playSong({ query: query, app: app || '' });
+    log('play_song', r.autoplay ? 'requested' : 'search-opened', query + ' @ ' + r.app);
+    if (r.autoplay) return 'Asked ' + (r.app === 'default' ? 'your music app' : /spotify/.test(r.app) ? 'Spotify' : /youtube/.test(r.app) ? 'YouTube Music' : 'the music app') + ' to play "' + query + '". Android cannot tell me whether playback actually started.';
+    return 'No music app that can play on request was found, so I opened a YouTube search for "' + query + '". Tap a result to play it.';
+  }
+
   /* ---------- device controls ---------- */
   async function doTorch(on) {
     var r = await Dev.torch({ on: on });
@@ -261,6 +268,7 @@
     );
     impl.send_sms = function (a) { return doSms(a.who, a.message); };
     impl.send_whatsapp = function (a) { return doWhatsapp(a.who, a.message); };
+    impl.play_youtube = async function (a) { try { return { ok: true, result: await doPlay(String(a.query || ''), '') }; } catch (e) { return { error: msg(e) }; } };
     impl.call = function (a) { return doCall(a.who); };
     impl.set_volume = async function (a) { return { ok: true, result: await doVolume(a.stream, Number(a.percent)) }; };
     impl.set_brightness = async function (a) { return { ok: true, result: await doBrightness(Number(a.percent)) }; };
@@ -318,6 +326,8 @@
   async function route(text) {
     var t = text.replace(ZW, '').toLowerCase().replace(/[.!?]+$/, '').replace(/^(hey |ok |okay |హే |ఓకే )?(nova|నోవా)[,:]?\s*/, '').trim();
     if (!t) return false;
+    if (typeof locked !== 'undefined' && locked) return true;
+    if (/^(lock nova|nova lock|lock the app|lock app|app lock|నోవా లాక్|లాక్ చేయి)$/.test(t)) { showUser(text); if (LK.mode === 'off' || !LK.pinHash) openLockSettings(); else showLock(''); return true; }
     if (pend6) {
       if (pend6.key !== 'choose' && YES.test(t)) { showUser(text); doConfirm(); return true; }
       if (NO.test(t)) { showUser(text); cancelPending(); return true; }
@@ -396,6 +406,16 @@
       var wr = await doWhatsapp(waW, waMsg);
       if (wr && wr.error) { say(wr.error); hist(text, wr.error); }
       return true;
+    }
+    var sg = null, sapp = '';
+    if ((m = t.match(/^(?:please )?play\s+(?:the\s+)?(?:song\s+|music\s+)?(.+?)(?:\s+(?:song|music))?(?:\s+(?:on|in|using)\s+(youtube music|spotify|youtube))?$/)) && !/^(video|a video|some music|music)$/.test(m[1])) {
+      sg = m[1]; sapp = m[2] || '';
+    } else if ((m = t.match(/^(.+?)\s*(?:పాటను|పాటని|పాట|సాంగ్‌ను|సాంగ్‌ని|సాంగ్)\s*(?:ప్లే|వేయి|వెయ్యి|పెట్టు|పెట్టండి|వినిపించు)(?:\s*(?:చేయి|చెయ్యి|చేయండి|చెయ్యండి))?\s*$/)) || (m = t.match(/^(?:ప్లే\s*(?:చేయి|చెయ్యి|చేయండి)?|play)\s+(.+)$/))) {
+      sg = m[1];
+    }
+    if (sg) {
+      sg = sg.replace(/\s+(?:song|music)$/, '').trim();
+      return handle(text, function () { return doPlay(sg, sapp); });
     }
     var OPENV = '(?:ఓపెన్|ఓపేన్|తెరువు|తెరవండి|తెరవు|తెరిచి|ప్రారంభించు|స్టార్ట్|లాంచ్)';
     var DOV = '(?:\\s*(?:చేయి|చెయ్యి|చేయండి|చెయ్యండి|చెయ్|చేయ్|చేసి|చేయవా|చెయ్యవా|చేయమను|చెయ్యమను|ప్లీజ్|బాస్|నోవా))*';
@@ -488,6 +508,14 @@
       var st = await Dev.accStatus();
       return st.enabled ? { s: 'pass', m: 'Auto-send service is on. Real test: "WhatsApp [contact] saying test" and Confirm.' } : { s: 'perm', m: 'Auto-send service is off. WhatsApp will still open with the message typed in; you tap Send. Tap "WhatsApp auto-send setup" to turn it on.' };
     } },
+    { id: 'lock', name: 'Biometric hardware (app lock)', sup: function () { return true; }, test: async function () {
+      var b = await Dev.bioStatus(), f = b.strong === 0, w = b.weak === 0;
+      var why = function (c) { return c === 0 ? 'ready' : c === 11 ? 'none enrolled' : c === 12 ? 'no hardware' : 'unavailable (' + c + ')'; };
+      return f || w ? { s: 'pass', m: 'Fingerprint (strong): ' + why(b.strong) + ' · Face/weak: ' + why(b.weak) + '. Real test: App lock → Use.' } : { s: 'fail', m: 'Fingerprint: ' + why(b.strong) + ' · Face/weak: ' + why(b.weak) + '. PIN lock still works.' };
+    } },
+    { id: 'song', name: 'Play a song (music app ready?)', sup: function () { return true; }, test: async function () {
+      return caps.music ? { s: 'pass', m: 'A music app accepts play requests. Real test: say "play [song name]".' } : { s: 'sent', m: 'No music app supports play-on-request. NOVA will open a YouTube search instead.' };
+    } },
     { id: 'alarm', name: 'Alarm (Clock app ready?)', sup: function () { return !!caps.alarm; }, test: async function () {
       return caps.alarm ? { s: 'pass', m: 'A Clock app can handle alarms. No alarm was created.' } : { s: 'unsupported', m: 'No Clock app handles alarms' };
     } },
@@ -532,7 +560,7 @@
     [['record', 'Mic'], ['contacts', 'Contacts'], ['call', 'Phone'], ['sms', 'SMS'], ['notif', 'Notifications']].forEach(function (x) {
       h += '<span style="color:' + (P[x[0]] ? '#2dffa8' : '#ff4d6d') + '">' + (P[x[0]] ? '✔ ' : '✖ ') + x[1] + '</span>';
     });
-    h += '</div><div class="row"><button class="n6t" id="n6grant">Grant permissions</button><button class="n6t" id="n6all">Test all</button><button class="n6t" id="n6bat">Battery settings</button></div><div class="row" style="margin-top:8px"><button class="n6t" id="n6wa">WhatsApp auto-send setup</button><button class="n6t" id="n6sb">Hey NOVA: ' + (sbOn ? 'ON' : 'OFF') + '</button></div>';
+    h += '</div><div class="row"><button class="n6t" id="n6grant">Grant permissions</button><button class="n6t" id="n6all">Test all</button><button class="n6t" id="n6bat">Battery settings</button></div><div class="row" style="margin-top:8px"><button class="n6t" id="n6wa">WhatsApp auto-send setup</button><button class="n6t" id="n6sb">Hey NOVA: ' + (sbOn ? 'ON' : 'OFF') + '</button></div><div class="row" style="margin-top:8px"><button class="n6t" id="n6lk">🔒 App lock</button><button class="n6t" id="n6bg">Voice interrupt: ' + (bgOn ? 'ON' : 'OFF') + '</button></div>';
     FEATS.forEach(function (f) {
       var tr = TESTS[f.id], sup = NATIVE && f.sup(), st = !NATIVE || !sup ? 'unsupported' : (tr ? tr.s : 'none');
       if (NATIVE && sup && f.perm && P[f.perm] === false && (!tr || tr.s === 'none')) st = 'none';
@@ -547,6 +575,8 @@
     $('n6close').onclick = function () { m.classList.remove('show'); };
     $('n6grant').onclick = async function () { if (!Dev) return; try { await Dev.requestPerms({ list: ['contacts', 'call', 'sms', 'notif'] }); } catch (e) {} await refresh(); renderCenter(); };
     $('n6sb').onclick = function () { toggleStandby(); renderCenter(); };
+    $('n6lk').onclick = function () { m.classList.remove('show'); openLockSettings(); };
+    $('n6bg').onclick = function () { toggleBarge(); renderCenter(); };
     $('n6wa').onclick = function () {
       m.classList.remove('show');
       say('To let NOVA press Send in WhatsApp: 1) Settings → Apps → NOVA → ⋮ (top right) → "Allow restricted settings" (Android 13+ asks this for apps installed outside the Play Store). 2) Settings → Accessibility → Installed apps → "NOVA WhatsApp auto-send" → On. It only acts inside WhatsApp for a few seconds after you press Confirm. I am opening Accessibility settings now.', false);
@@ -588,7 +618,7 @@
   /* ---------- "Hey NOVA" standby (works while NOVA is open) ---------- */
   var sbOn = lsGet('nova6_standby', false) === true, sbRec = null, sbCool = 0, sbLast = 0, sbTimer = 0, sbRest = '';
   function micBusy() {
-    try { return !!(typeof rec !== 'undefined' && rec) || busy || speaking || !!holdMic || (typeof ttsOn === 'function' && ttsOn()) || (typeof wake !== 'undefined' && wake); } catch (e) { return false; }
+    try { return (typeof locked !== 'undefined' && locked) || !!(typeof rec !== 'undefined' && rec) || busy || speaking || !!holdMic || (typeof ttsOn === 'function' && ttsOn()) || (typeof wake !== 'undefined' && wake); } catch (e) { return false; }
   }
   function stopStandby() { var r = sbRec; sbRec = null; clearTimeout(sbTimer); if (r) { try { r.onend = null; r.abort(); } catch (e) {} } }
   function onWake(rest) {
@@ -640,6 +670,134 @@
       q.insertBefore(b, q.firstChild); updChip();
     }
   }, 700);
+
+  /* ---------- Interrupt NOVA by voice: say "Hey NOVA" while it is speaking (best with earphones) ---------- */
+  var bgOn = lsGet('nova6_barge', false) === true, bgRec = null, bgLast = 0;
+  function speakingNow() { try { return !!speaking || (typeof ttsOn === 'function' && ttsOn()) || !!(window.speechSynthesis && window.speechSynthesis.speaking); } catch (e) { return false; } }
+  function stopBarge() { var r = bgRec; bgRec = null; if (r) { try { r.onend = null; r.abort(); } catch (e) {} } }
+  function startBarge() {
+    var R = window.webkitSpeechRecognition; if (!R || bgRec) return;
+    var r = new R(); bgRec = r;
+    r.lang = typeof curMicLang === 'function' ? curMicLang() : 'te-IN'; r.continuous = true; r.interimResults = true;
+    r.onresult = function (e) {
+      var txt = ''; for (var i = 0; i < e.results.length; i++) txt += ' ' + (e.results[i][0] ? e.results[i][0].transcript : '');
+      var m = (typeof WAKE !== 'undefined' && WAKE.exec(txt.trim())) || (typeof WAKE2 !== 'undefined' && WAKE2.exec(txt.trim()));
+      if (!m || Date.now() - bgLast < 2500) return;
+      bgLast = Date.now(); stopBarge();
+      try { stopSpeak(); } catch (e2) { try { speechSynthesis.cancel(); } catch (e3) {} }
+      var rest = String(m[m.length - 1] || '').replace(/^[\s,.!?]+/, '').trim();
+      log('barge-in', 'interrupted', rest.slice(0, 40));
+      setTimeout(function () {
+        if (rest.length > 1) { $('prompt').value = rest; try { autoGrow(); } catch (e4) {} var b = $('send'); if (b) { b.disabled = false; b.click(); } }
+        else { try { listen(true); } catch (e5) {} }
+      }, 350);
+    };
+    r.onend = function () { if (bgRec === r) bgRec = null; };
+    try { r.start(); } catch (e) { bgRec = null; }
+  }
+  setInterval(function () {
+    if (!bgOn || (typeof locked !== 'undefined' && locked)) { if (bgRec) stopBarge(); return; }
+    if (speakingNow()) { if (!bgRec) startBarge(); } else if (bgRec) stopBarge();
+  }, 700);
+  function toggleBarge() {
+    bgOn = !bgOn; lsSet('nova6_barge', bgOn); if (!bgOn) stopBarge();
+    say(bgOn ? 'Voice interrupt is on. While I am speaking, say "Hey NOVA" and I stop and listen. Use earphones for best results, because on the loudspeaker I can hear myself.' : 'Voice interrupt is off.', false);
+    log('barge-in', bgOn ? 'on' : 'off');
+  }
+
+  /* ---------- App lock: PIN, fingerprint, face ---------- */
+  var LK = lsGet('nova6_lock', { mode: 'off', timeout: 30 });
+  var locked = false, hiddenAt = 0, overlay = null, pinBuf = '', pinFails = lsGet('nova6_pinfails', { n: 0, until: 0 });
+  function saveLock() { lsSet('nova6_lock', LK); }
+  function rnd() { var a = new Uint8Array(12); (window.crypto || window.msCrypto).getRandomValues(a); return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  async function hashPin(pin, salt) { var r = await Dev.hashPin({ pin: pin, salt: salt }); return r.hash; }
+  async function bioAuth(mode, title) { try { var r = await Dev.bioPrompt({ mode: mode === 'fingerprint' ? 'strong' : 'weak', title: title || 'Unlock NOVA', subtitle: mode === 'fingerprint' ? 'Use your fingerprint' : 'Use face or fingerprint unlock' }); return r; } catch (e) { return { ok: false, msg: msg(e) }; } }
+  function ovStyle(el, css) { el.style.cssText = css; return el; }
+  function showLock(reason) {
+    if (!NATIVE || LK.mode === 'off' || !LK.pinHash) return;
+    locked = true; stopStandby();
+    if (!overlay) {
+      overlay = document.createElement('div'); overlay.id = 'n6lock';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:var(--bg,#03090d);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;color:var(--tx,#e0fcff);font-family:inherit';
+      document.body.appendChild(overlay);
+    }
+    pinBuf = ''; renderLock(reason || ''); overlay.style.display = 'flex';
+    if (LK.mode === 'fingerprint' || LK.mode === 'face') setTimeout(tryBio, 350);
+  }
+  function renderLock(note) {
+    var dots = ''; for (var i = 0; i < Math.max(4, pinBuf.length); i++) dots += '<span style="width:14px;height:14px;border-radius:50%;border:2px solid var(--cy);display:inline-block;margin:0 6px;background:' + (i < pinBuf.length ? 'var(--cy)' : 'transparent') + '"></span>';
+    var keys = ''; ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✔'].forEach(function (k) { keys += '<button data-k="' + k + '" style="width:72px;height:56px;border-radius:14px;border:1px solid var(--ln);background:var(--p1);color:var(--cy);font:inherit;font-size:22px">' + k + '</button>'; });
+    var bio = (LK.mode === 'fingerprint' || LK.mode === 'face') ? '<button id="n6bio" style="padding:10px 18px;border-radius:12px;border:1px solid var(--cy);background:var(--p1);color:var(--cy);font:inherit">' + (LK.mode === 'face' ? '🙂 Use face unlock' : '🖐 Use fingerprint') + '</button>' : '';
+    overlay.innerHTML = '<img src="icon-512.png" alt="" style="width:96px;height:96px;object-fit:contain;mix-blend-mode:screen"><div style="letter-spacing:.3em;color:var(--cy);font-size:18px">NOVA LOCKED</div><div id="n6dots">' + dots + '</div><div id="n6note" style="min-height:20px;font-size:13px;color:var(--mu)">' + note + '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(3,72px);gap:10px">' + keys + '</div>' + bio;
+    Array.prototype.forEach.call(overlay.querySelectorAll('[data-k]'), function (b) { b.onclick = function () { padKey(b.dataset.k); }; });
+    var bb = $('n6bio'); if (bb) bb.onclick = tryBio;
+  }
+  async function tryBio() {
+    if (!locked) return;
+    var r = await bioAuth(LK.mode);
+    if (r.ok) unlock(); else if (r.code !== 10 && r.code !== 13) renderLock('Biometric failed. Use your PIN.');
+  }
+  async function padKey(k) {
+    if (Date.now() < pinFails.until) { renderLock('Too many tries. Wait ' + Math.ceil((pinFails.until - Date.now()) / 1000) + ' s'); return; }
+    if (k === '⌫') pinBuf = pinBuf.slice(0, -1); else if (k === '✔') { return checkPin(); } else if (pinBuf.length < 8) pinBuf += k;
+    renderLock('');
+    if (pinBuf.length >= 4 && pinBuf.length === (LK.pinLen || 0)) checkPin();
+  }
+  async function checkPin() {
+    var h = await hashPin(pinBuf, LK.salt);
+    if (h === LK.pinHash) { pinFails = { n: 0, until: 0 }; lsSet('nova6_pinfails', pinFails); unlock(); log('lock', 'unlocked', 'pin'); return; }
+    pinFails.n++; if (pinFails.n % 3 === 0) pinFails.until = Date.now() + (pinFails.n >= 6 ? 300000 : 30000);
+    lsSet('nova6_pinfails', pinFails); pinBuf = ''; log('lock', 'wrong-pin', String(pinFails.n));
+    renderLock(Date.now() < pinFails.until ? 'Too many tries. Wait ' + Math.ceil((pinFails.until - Date.now()) / 1000) + ' s' : 'Wrong PIN');
+  }
+  function unlock() { locked = false; pinBuf = ''; if (overlay) overlay.style.display = 'none'; }
+  async function applySecure() { if (NATIVE) { try { await Dev.setSecure({ on: LK.mode !== 'off' }); } catch (e) {} } }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (LK.mode !== 'off' && !locked && hiddenAt && (Date.now() - hiddenAt) / 1000 >= (LK.timeout || 0)) showLock('');
+  });
+
+  function openLockSettings() {
+    if (!NATIVE) { say('App lock works in the NOVA Android app.', false); return; }
+    Dev.bioStatus().then(function (b) {
+      var okStrong = b.strong === 0, okWeak = b.weak === 0;
+      var h = CSS + '<div class="dlg" style="max-height:88vh;overflow:auto"><h2>APP LOCK</h2><div class="hint">Current: <b>' + (LK.mode === 'off' ? 'Off' : LK.mode === 'pin' ? 'PIN' : LK.mode === 'fingerprint' ? 'Fingerprint + PIN' : 'Face + PIN') + '</b>. A PIN is always the backup.</div>' +
+        '<div class="n6r"><div class="nm">PIN<small>4 to 8 digits. Stored only as a salted hash.</small></div></div>' +
+        '<input id="n6p1" type="password" inputmode="numeric" maxlength="8" placeholder="New PIN" style="width:100%;margin:6px 0">' +
+        '<input id="n6p2" type="password" inputmode="numeric" maxlength="8" placeholder="Repeat PIN" style="width:100%;margin:6px 0">' +
+        '<div class="row"><button class="n6t" id="n6setpin">Save PIN lock</button></div>' +
+        '<div class="n6r"><div class="nm">Fingerprint<small>' + (okStrong ? 'Available (strong biometric)' : 'Not available: enroll a fingerprint in phone Settings first') + '</small></div><button class="n6t" id="n6fp"' + (okStrong ? '' : ' disabled') + '>Use</button></div>' +
+        '<div class="n6r"><div class="nm">Face<small>' + (okWeak ? 'Uses the face unlock of your phone (or another weak biometric). Android decides which one the phone offers; apps cannot force face only.' : 'Not available: set up face unlock in phone Settings first') + '</small></div><button class="n6t" id="n6fc"' + (okWeak ? '' : ' disabled') + '>Use</button></div>' +
+        '<div style="padding:9px 0;border-bottom:1px solid var(--bd2);font-size:13px">Lock again after leaving NOVA<small style="display:block;color:var(--mu);font-size:11px">Also hides NOVA in recent apps and blocks screenshots while lock is on.</small><select id="n6to" style="width:100%;margin-top:8px"><option value="0">Immediately</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option></select></div>' +
+        '<div class="row" style="margin-top:12px"><button class="n6t" id="n6lockoff">Turn lock off</button><button class="btn" id="n6lc">Close</button></div></div>';
+      var m = modal('mLock', h); m.classList.add('show'); $('n6to').value = String(LK.timeout || 0);
+      $('n6lc').onclick = function () { m.classList.remove('show'); };
+      $('n6to').onchange = function () { LK.timeout = +$('n6to').value; saveLock(); };
+      async function needPin() {
+        if (LK.pinHash) return true;
+        say('Set a PIN first. It is the backup for fingerprint and face.', false); return false;
+      }
+      $('n6setpin').onclick = async function () {
+        var a = $('n6p1').value, b2 = $('n6p2').value;
+        if (!/^\d{4,8}$/.test(a)) { say('PIN must be 4 to 8 digits.', false); return; }
+        if (a !== b2) { say('The two PINs do not match.', false); return; }
+        LK.salt = rnd(); LK.pinHash = await hashPin(a, LK.salt); LK.pinLen = a.length; if (LK.mode === 'off') LK.mode = 'pin'; saveLock(); applySecure();
+        log('lock', 'pin-set'); m.classList.remove('show'); say('PIN lock is on.', false);
+      };
+      $('n6fp').onclick = async function () { if (!(await needPin())) return; var r = await bioAuth('fingerprint', 'Confirm fingerprint'); if (r.ok) { LK.mode = 'fingerprint'; saveLock(); applySecure(); m.classList.remove('show'); say('Fingerprint lock is on. Your PIN is the backup.', false); log('lock', 'mode', 'fingerprint'); } else say('Fingerprint check did not pass: ' + (r.msg || 'cancelled'), false); };
+      $('n6fc').onclick = async function () { if (!(await needPin())) return; var r = await bioAuth('face', 'Confirm face unlock'); if (r.ok) { LK.mode = 'face'; saveLock(); applySecure(); m.classList.remove('show'); say('Face unlock is on. Your PIN is the backup.', false); log('lock', 'mode', 'face'); } else say('Face check did not pass: ' + (r.msg || 'cancelled'), false); };
+      $('n6lockoff').onclick = async function () {
+        if (LK.mode === 'off') { m.classList.remove('show'); return; }
+        var ok = false;
+        if (LK.mode === 'pin') { var p = window.prompt('Enter your PIN to turn the lock off'); if (p) ok = (await hashPin(p, LK.salt)) === LK.pinHash; }
+        else { var r = await bioAuth(LK.mode, 'Confirm to turn lock off'); ok = !!r.ok; }
+        if (!ok) { say('Lock stays on (not verified).', false); return; }
+        LK.mode = 'off'; delete LK.pinHash; delete LK.salt; saveLock(); applySecure(); m.classList.remove('show'); say('App lock is off.', false); log('lock', 'off');
+      };
+    }).catch(function (e) { say('Could not read biometric status: ' + msg(e), false); });
+  }
+  if (NATIVE) { applySecure(); if (LK.mode !== 'off' && LK.pinHash) setTimeout(function () { showLock(''); }, 0); }
 
   /* ---------- entry points ---------- */
   var np = $('nPerm') || $('nSet');

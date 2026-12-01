@@ -56,7 +56,7 @@
     };
     Rec.prototype._restart = function () {
       var me = this;
-      setTimeout(function () { if (me._on && !me._stop && active === me) me._begin(); }, 200);
+      setTimeout(function () { if (me._on && !me._stop && active === me) me._begin(); }, 50);
     };
     Rec.prototype._emit = function (text, isFinal) {
       var alt = { transcript: text, confidence: isFinal ? 0.9 : 0.5 };
