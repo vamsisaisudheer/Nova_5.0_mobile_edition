@@ -13,7 +13,7 @@
     var active = null;
 
     function Rec() {
-      this.lang = 'te-IN'; this.continuous = false; this.interimResults = false; this.maxAlternatives = 1;
+      this.lang = 'te-IN'; this.continuous = false; this.keepAlive = false; this.interimResults = false; this.maxAlternatives = 1;
       this._on = false; this._stop = false; this._res = []; this._ls = {};
       ['start', 'end', 'result', 'error', 'audiostart', 'audioend', 'speechstart', 'speechend', 'soundstart', 'soundend', 'nomatch'].forEach(function (n) { this['on' + n] = null; }, this);
     }
@@ -54,9 +54,12 @@
       this._on = false; if (active === this) active = null;
       this._fire('audioend'); this._fire('end');
     };
-    Rec.prototype._restart = function () {
+    /* keepAlive: NOVA asks us to keep the session open across pauses. The native recognizer stops after
+       every phrase, so we silently start it again (same recognizer, beep muted) instead of ending the session. */
+    Rec.prototype._cont = function () { return !!(this.continuous || this.keepAlive); };
+    Rec.prototype._restart = function (ms) {
       var me = this;
-      setTimeout(function () { if (me._on && !me._stop && active === me) me._begin(); }, 50);
+      setTimeout(function () { if (me._on && !me._stop && active === me) me._begin(); }, ms || 30);
     };
     Rec.prototype._emit = function (text, isFinal) {
       var alt = { transcript: text, confidence: isFinal ? 0.9 : 0.5 };
@@ -64,7 +67,7 @@
       var idx = this._res.length;
       var list = this._res.slice(); list.push(r);
       list.item = function (i) { return this[i]; };
-      if (isFinal) this._res.push(r);
+      if (isFinal) { this._res.push(r); if (this._res.length > 30) this._res.shift(); }
       this._fire('result', { resultIndex: idx, results: list });
     };
 
@@ -81,16 +84,16 @@
     P.addListener('final', function (d) {
       var r = active; if (!r || !r._on) return;
       if (d.text) r._emit(d.text, true);
-      if (r.continuous && !r._stop) r._restart(); else r._finish();
+      if (r._cont() && !r._stop) r._restart(); else r._finish();
     });
     P.addListener('error', function (d) {
       var r = active; if (!r || !r._on) return;
       var c = d.code;
       if (c === 6 || c === 7) { /* silence or no match */
-        if (r.continuous && !r._stop) { r._restart(); return; }
+        if (r._cont() && !r._stop) { r._restart(c === 7 ? 150 : 30); return; }
         r._fire('error', { error: c === 6 ? 'no-speech' : 'no-speech' }); r._finish(); return;
       }
-      if (c === 8) { if (!r._stop) r._restart(); return; } /* recognizer busy */
+      if (c === 8) { if (!r._stop) r._restart(500); return; } /* recognizer busy */
       if (c === 5) { if (r._stop) r._finish(); return; } /* cancelled */
       var map = { 1: 'network', 2: 'network', 3: 'audio-capture', 4: 'service-not-allowed', 9: 'not-allowed' };
       r._fire('error', { error: map[c] || 'aborted', code: c }); r._finish();
