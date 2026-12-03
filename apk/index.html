@@ -47,7 +47,7 @@ body[data-s=speak] .core{animation-duration:.5s;box-shadow:0 0 44px rgba(var(--r
 .quick{display:flex;gap:7px;overflow-x:auto;padding:8px 0;flex:none;scrollbar-width:none}.quick::-webkit-scrollbar{display:none}
 .quick button{flex:none;border:1px solid var(--ln);background:var(--p1);color:var(--tx);border-radius:20px;padding:8px 13px;font:inherit;font-size:13px;cursor:pointer}
 #info{font-size:12px;color:var(--mu);min-height:0}#info:not(:empty){padding:2px 0 6px}
-#cam{display:none;margin-bottom:8px}#cam.show{display:block}#cam video{width:100%;max-height:230px;border-radius:8px;background:#000}
+#cam{display:none}#cam.show{display:flex;flex-direction:column;position:fixed;inset:0;z-index:40;background:#000;margin:0;padding-top:env(safe-area-inset-top)}#cam video{flex:1;min-height:0;width:100%;max-height:none;object-fit:contain;border-radius:0;background:#000}#cam .row{margin:0!important;padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);background:#000}#cam .row .btn{flex:1}
 .bar{display:flex;gap:8px;align-items:flex-end;flex:none}
 textarea,input,select{font:inherit;color:var(--tx);background:var(--p3);border:1px solid var(--ln);border-radius:10px;padding:11px 12px;width:100%;outline:none}
 textarea:focus,input:focus,select:focus{border-color:var(--cy);box-shadow:0 0 0 3px rgba(var(--rgb),0.20)}
@@ -286,7 +286,7 @@ const fmt=s=>esc(s).replace(/```(?:\w*\n)?([\s\S]*?)```/g,'<pre>$1</pre>').repla
 function setS(s,t){document.body.dataset.s=s;$('st').textContent=t||({idle:'ONLINE',listen:'LISTENING',think:'THINKING',speak:'SPEAKING'})[s]}
 const scroll=()=>{$('log').scrollTop=$('log').scrollHeight};
 function addMsg(text,who='NOVA',cls=''){const d=document.createElement('div');d.className='msg '+(who==='YOU'?'me ':'')+cls;d.dataset.t=Date.now();const t=document.createElement('div');t.className='tag';t.textContent=who;const b=document.createElement('div');b.className='body';b.textContent=text;d.append(t,b);$('log').append(d);scroll();return b}
-const sys=(t,err)=>addMsg(t,'NOVA',err?'err':'');
+const sys=(t,err)=>{if(err&&window.__quiet&&window.__pushReply)window.__pushReply(String(t||'').split('\n')[0],true);return addMsg(t,'NOVA',err?'err':'')};
 function addChip(t){const c=document.createElement('div');c.className='chip';c.textContent='⚙ '+t;$('log').append(c);scroll()}
 function addLink(label,url,auto=true){const a=document.createElement('a');a.className='lk';a.href=url;if(/^https?:/.test(url)){a.target='_blank';a.rel='noopener'}a.textContent=label+' ↗';if(/^intent:#Intent/.test(url)){a.onclick=ev=>{ev.preventDefault();launchIntent(url)};auto=false}$('log').append(a);scroll();if(auto)try{/^https?:/.test(url)?window.open(url,'_blank','noopener'):(location.href=url)}catch{}}
 const info=t=>$('info').textContent=t||'';
@@ -549,10 +549,10 @@ const langFor=t=>cfg.lang==='auto'?(t?detect(t):navigator.language||'en-US'):cfg
 let spTok=0;
 function stopSpeak(){spTok++;try{speechSynthesis.cancel()}catch{}speaking=false;setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()}
 function speak(text,quiet,force){
- if((!cfg.voice&&!force&&!wake&&!window.__oneShotVoice)||!('speechSynthesis'in window)){setS('idle');return}
+ if((!cfg.voice&&!force&&!wake&&!window.__oneShotVoice)||!('speechSynthesis'in window)){setS('idle');window.__pushReply&&window.__pushReply(text,true);return}
  speechSynthesis.cancel();const tok=++spTok;window.nvSpeakEnd&&window.nvSpeakEnd();
  const clean=String(text||'').replace(/```[\s\S]*?```/g,' code ').replace(/[*`#_>]/g,'').replace(/https?:\/\/\S+/g,'link').trim().slice(0,force?4000:700);
- if(!clean){setS('idle');return}
+ if(!clean){setS('idle');window.__pushReply&&window.__pushReply('',true);return}window.__pushReply&&window.__pushReply(clean,false);
  const lang=langFor(text);
  const parts=clean.match(/[^.!?।\n]+[.!?।]*\s*/g)||[clean],chunks=[];let cur='';
  for(const x of parts){if((cur+x).length>180&&cur){chunks.push(cur);cur=x}else cur+=x}if(cur.trim())chunks.push(cur);
@@ -562,8 +562,8 @@ function speak(text,quiet,force){
  chunks.forEach((c,i)=>{
   const u=new SpeechSynthesisUtterance(c);u.lang=lang;u.rate=.98;u.pitch=cfg.gender==='female'?1.12:.8;if(v)u.voice=v;
   if(i===0)u.onstart=()=>{if(tok!==spTok)return;speaking=true;stopRec();setS('speak')};
-  u.onend=()=>{if(tok!==spTok||i!==last)return;window.__oneShotVoice=false;speaking=false;setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()};
-  u.onerror=()=>{if(tok!==spTok)return;spTok++;try{speechSynthesis.cancel()}catch{}speaking=false;setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()};
+  u.onend=()=>{if(tok!==spTok||i!==last)return;window.__pushReply&&window.__pushReply('',true);window.__oneShotVoice=false;speaking=false;setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()};
+  u.onerror=()=>{if(tok!==spTok)return;window.__pushReply&&window.__pushReply('',true);spTok++;try{speechSynthesis.cancel()}catch{}speaking=false;setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()};
   speechSynthesis.speak(u)});
 }
 const curMicLang=()=>(lis&&lis.lock)||(cfg.micLang&&cfg.micLang!=='auto'?cfg.micLang:window.__mlang)||'te-IN';const _oldMicLang=()=>cfg.micLang&&cfg.micLang!=='auto'?cfg.micLang:(cfg.lang==='te-IN'?'te-IN':(cfg.lang==='en-US'?'en-US':(navigator.language||'en-US')));
@@ -588,7 +588,7 @@ function stopRec(){
  if(rec){const r=rec;rec=null;r.onend=null;r.onerror=null;r.onresult=null;try{r.abort()}catch{}}
  $('bMic').classList.remove('rec');document.querySelectorAll('#nvLang button').forEach(b=>b.classList.remove('on'));micShow(false);if(!busy&&!speaking)setS('idle')}
 const ttsOn=()=>{try{return speechSynthesis.speaking||speechSynthesis.pending}catch{return false}};
-function resume(){if(window.__awake)window.__awake=Date.now();if(wake&&!rec&&!busy&&!speaking&&!holdMic&&!ttsOn())setTimeout(()=>{if(wake&&!rec&&!busy&&!speaking&&!holdMic&&!ttsOn())listen(false)},450)}
+function resume(){if(window.__quiet)return;if(window.__awake)window.__awake=Date.now();if(wake&&!rec&&!busy&&!speaking&&!holdMic&&!ttsOn())setTimeout(()=>{if(wake&&!rec&&!busy&&!speaking&&!holdMic&&!ttsOn())listen(false)},450)}
 const WAKE=/(?:^|\s)(?:hey|hay|hi|ok|okay|hello|హే|హేయ్|హేయ|హె|హై|హాయ్|హలో|ఓకే)[\s,]+(?:nova|innova|inova|enova|anova|noah|novah|novo|noba|noha|nowa|నోవా|నోవ|నొవా|నోవో|नोवा)(?![\p{L}\p{M}])[\s,.!?]*(.*)$/iu;
 const WAKE2=/^\s*(?:nova|innova|inova|enova|novah|నోవా|నోవ|నొవా|नोवा)(?![\p{L}\p{M}])[\s,.!?]*(.*)$/iu;
 let ac;function beep(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume?.();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch{}}
@@ -688,11 +688,14 @@ function applyBg(ask){try{const C=window.Capacitor;if(!C||!C.isNativePlatform||!
  if(!cfg.bg){P.stop().catch(()=>{});return}
  const l=(cfg.micLang&&cfg.micLang!=='auto')?cfg.micLang:'te-IN';
  P.start({lang:l}).catch(()=>{try{toast('Hey NOVA: allow the microphone for NOVA first, then turn it On again')}catch{}});
- P.overlayStatus().then(r=>{if(r&&!r.granted&&(ask||!localStorage.getItem('nova_ov_asked'))){localStorage.setItem('nova_ov_asked','1');if(confirm('The Hey NOVA popup (like Hey Google) needs "Display over other apps". Open that setting now?'))P.requestOverlay().catch(()=>{})}}).catch(()=>{})}catch{}}
+ P.overlayStatus().then(r=>{if(r&&!r.granted&&(ask||!localStorage.getItem('nova_ov_asked'))){localStorage.setItem('nova_ov_asked','1');if(confirm('The Hey NOVA popup (like Hey Google) needs "Display over other apps". Open that setting now?'))P.requestOverlay().catch(()=>{})}else if(r&&!r.granted){try{toast('Hey NOVA popup is OFF. Allow “Display over other apps” for NOVA in phone Settings.')}catch{}}}).catch(()=>{})}catch{}}
 window.__novaWake=()=>{wake=true;cfg.wake=true;saveCfg();window.__awake=Date.now();sync();try{beep()}catch{}if(!busy&&!speaking)listen(false)};
 // Launcher / app re-open: if the headset button (🎧) was on last time, switch it on again and start listening.
-window.__novaResume=()=>{if(!cfg.wake&&!cfg.bg)return;if(!wake){wake=true;sync()}window.__awake=window.__awake||Date.now();if(!rec&&!busy&&!speaking&&!holdMic)listen(false)};
-window.__novaCmd=(t,n)=>{t=String(t||'').trim();if(!t)return;n=n||0;if((busy||speaking)&&n<15){setTimeout(()=>window.__novaCmd(t,n+1),700);return}try{stopRec()}catch{}if(!wake){wake=true;sync()}window.__oneShotVoice=true;window.__awake=Date.now();$('prompt').value=t;autoGrow();lastSendNorm='';lastSendAt=0;const b=$('send');b.disabled=false;b.click()};
+window.__novaResume=()=>{if(window.__quiet)return;if(!cfg.wake&&!cfg.bg)return;if(!wake){wake=true;sync()}window.__awake=window.__awake||Date.now();if(!rec&&!busy&&!speaking&&!holdMic)listen(false)};
+const wakeP=()=>{const C=window.Capacitor;return (C.Plugins&&C.Plugins.Wake)||C.registerPlugin('Wake')};
+window.__pushReply=(t,d)=>{if(!window.__quiet)return;try{wakeP().reply({text:String(t||'').slice(0,1200),done:!!d}).catch(()=>{})}catch{}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')window.__quiet=false});
+window.__novaCmd=(t,n,q)=>{t=String(t||'').trim();if(!t)return;n=n||0;if((busy||speaking)&&n<15){setTimeout(()=>window.__novaCmd(t,n+1,q),700);return}try{stopRec()}catch{}if(q){window.__quiet=true;if(wake){wake=false;sync()}}else if(!wake){wake=true;sync()}window.__oneShotVoice=true;window.__awake=Date.now();$('prompt').value=t;autoGrow();lastSendNorm='';lastSendAt=0;const b=$('send');b.disabled=false;b.click();if(q)setTimeout(()=>{try{wakeP().quietSent().catch(()=>{})}catch{}},500)};
 setTimeout(applyBg,2500);
 setTimeout(()=>{try{window.__novaResume()}catch{}},2200);
 $('bVoice').onclick=()=>{cfg.voice=!cfg.voice;saveCfg();if(!cfg.voice)speechSynthesis.cancel();sync()};
@@ -751,7 +754,7 @@ $('file').onchange=async e=>{
   }catch{sys('Could not read '+f.name,1)}}
  renderTray();info(pending.length?pending.length+' attachment(s) ready. Ask your question and press Send.':'');e.target.value='';
 };
-let camFacing='environment';
+let camFacing='environment';document.body.appendChild($('cam'));
 $('bCam').onclick=async()=>{
  if(camStream){$('cam').classList.add('show');return}
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){sys('Camera is not available here. Open NOVA over https (or as the installed app), then try again. Use 📎 to attach a photo instead.',1);return}
