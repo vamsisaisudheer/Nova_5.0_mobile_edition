@@ -192,6 +192,9 @@ jobs:
               private android.widget.ScrollView ovSc;
               private android.animation.ObjectAnimator pulse;
               private boolean holdListen = false;
+              private boolean convo = false, gotReply = false;
+              private int convoTurn = 0;
+              private static final Pattern STOP = Pattern.compile("^\\s*(?:ok(?:ay)?[ ,]*)?(?:stop|cancel|thanks|thank you|bye|that'?s all|that is all|enough|no thanks|nothing|\u0c06\u0c2a\u0c41|\u0c06\u0c2a\u0c47\u0c2f\u0c3f|\u0c1a\u0c3e\u0c32\u0c41|\u0c25\u0c3e\u0c02\u0c15\u0c4d\u0c38\u0c4d|\u0c25\u0c3e\u0c02\u0c15\u0c4d\u0c2f\u0c42|\u0c27\u0c28\u0c4d\u0c2f\u0c35\u0c3e\u0c26\u0c3e\u0c32\u0c41)[ .!,]*$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
               private final boolean[] mu = new boolean[2];
               private final int[] st = {AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM};
               private final Runnable unm = new Runnable() { public void run() { unmute(); } };
@@ -331,6 +334,9 @@ jobs:
                   busyCmd = true;
                   tries = 0;
                   got = "";
+                  convo = false;
+                  convoTurn = 0;
+                  gotReply = false;
                   cancelNote = true;
                   kill();
                   try { ((Vibrator) getSystemService(Context.VIBRATOR_SERVICE)).vibrate(60); } catch (Exception e) {}
@@ -353,6 +359,7 @@ jobs:
                       public void onError(int c) {
                           if (!busyCmd) return;
                           if (got.trim().length() > 1 && (c == SpeechRecognizer.ERROR_NO_MATCH || c == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { deliver(); return; }
+                          if (convoTurn > 0 && got.trim().length() <= 1 && (c == SpeechRecognizer.ERROR_NO_MATCH || c == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { endConvo("Okay, standing by"); return; }
                           if (++tries < 3) { h.postDelayed(new Runnable() { public void run() { cmdListen(); } }, c == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1200 : 300); }
                           else giveUp("Did not catch that");
                       }
@@ -390,11 +397,15 @@ jobs:
                   h.removeCallbacks(capRun);
                   killRec();
                   String t = got.trim();
-                  if (t.length() < 2) { giveUp("Did not catch that"); return; }
+                  if (t.length() < 2) { if (convoTurn > 0) endConvo("Okay, standing by"); else giveUp("Did not catch that"); return; }
+                  if (STOP.matcher(t).find()) { setLive(t); endConvo("Okay"); return; }
                   setLive(t);
                   boolean quiet = canOverlay() && ov != null && !locked();
                   if (quiet) {
                       holdListen = true;
+                      convo = true;
+                      convoTurn++;
+                      gotReply = false;
                       setStatus("Thinking...");
                       h.removeCallbacks(replyCap);
                       h.postDelayed(replyCap, 90000);
@@ -407,7 +418,26 @@ jobs:
                   }
               }
 
+              private void endConvo(String why) {
+                  convo = false;
+                  convoTurn = 0;
+                  gotReply = false;
+                  holdListen = false;
+                  busyCmd = false;
+                  cancelNote = true;
+                  h.removeCallbacks(replyCap);
+                  h.removeCallbacks(capRun);
+                  killRec();
+                  setStatus(why);
+                  h.postDelayed(hideRun, 900);
+                  h.postDelayed(resumeRun, 1200);
+              }
+
               private void giveUp(String why) {
+                  convo = false;
+                  convoTurn = 0;
+                  gotReply = false;
+                  holdListen = false;
                   busyCmd = false;
                   cancelNote = true;
                   h.removeCallbacks(capRun);
@@ -418,6 +448,9 @@ jobs:
               }
 
               private void cancelCmd() {
+                  convo = false;
+                  convoTurn = 0;
+                  gotReply = false;
                   busyCmd = false;
                   holdListen = false;
                   h.removeCallbacks(replyCap);
@@ -545,10 +578,30 @@ jobs:
               }
 
               private void finishReply() {
-                  holdListen = false;
                   h.removeCallbacks(replyCap);
+                  if (convo && gotReply && ov != null && canOverlay()) { continueConvo(); return; }
+                  convo = false;
+                  convoTurn = 0;
+                  gotReply = false;
+                  holdListen = false;
                   hideOverlay();
                   h.postDelayed(resumeRun, 400);
+              }
+
+              /* Hey Google style: after NOVA finishes speaking, the mic opens again by itself */
+              private void continueConvo() {
+                  holdListen = false;
+                  busyCmd = true;
+                  tries = 0;
+                  got = "";
+                  gotReply = false;
+                  cancelNote = true;
+                  if (ovT != null) ovT.setText("");
+                  if (ovSc != null) ovSc.setVisibility(View.GONE);
+                  setStatus("Listening... speak now");
+                  h.removeCallbacks(capRun);
+                  h.postDelayed(capRun, 30000);
+                  h.postDelayed(new Runnable() { public void run() { cmdListen(); } }, 400);
               }
 
               /* NOVA's answer (sent from the app) shows inside the same popup */
@@ -565,10 +618,12 @@ jobs:
                               ovSc.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, hh));
                               ovSc.setVisibility(View.VISIBLE);
                               setStatus(d ? "NOVA" : "NOVA is replying...");
+                          gotReply = true;
                           }
                           h.removeCallbacks(replyCap);
                           int len = ovR == null ? 0 : ovR.getText().length();
-                          h.postDelayed(replyCap, d ? Math.min(20000L, 4000L + len * 40L) : 90000L);
+                          boolean ttsEnd = d && (t == null || t.trim().length() == 0);
+                          h.postDelayed(replyCap, ttsEnd ? 600L : (d ? Math.min(20000L, 4000L + len * 40L) : 90000L));
                       }
                   });
               }
