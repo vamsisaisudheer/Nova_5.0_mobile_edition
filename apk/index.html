@@ -47,7 +47,7 @@ body[data-s=speak] .core{animation-duration:.5s;box-shadow:0 0 44px rgba(var(--r
 .quick{display:flex;gap:7px;overflow-x:auto;padding:8px 0;flex:none;scrollbar-width:none}.quick::-webkit-scrollbar{display:none}
 .quick button{flex:none;border:1px solid var(--ln);background:var(--p1);color:var(--tx);border-radius:20px;padding:8px 13px;font:inherit;font-size:13px;cursor:pointer}
 #info{font-size:12px;color:var(--mu);min-height:0}#info:not(:empty){padding:2px 0 6px}
-#cam{display:none}#cam.show{display:flex;flex-direction:column;position:fixed;inset:0;z-index:40;background:#000;margin:0;padding-top:env(safe-area-inset-top)}#cam video{flex:1;min-height:0;width:100%;max-height:none;object-fit:contain;border-radius:0;background:#000}#cam .row{margin:0!important;padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);background:#000}#cam .row .btn{flex:1}
+#cam{display:none}#cam.show{display:flex;flex-direction:column;position:fixed;inset:0;z-index:40;background:#000;margin:0;padding-top:env(safe-area-inset-top)}#cam video{flex:1;min-height:0;width:100%;max-height:none;object-fit:contain;border-radius:0;background:#000}#cam .row{margin:0!important;padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);background:#000}#cam .row .btn{flex:1}#cam .cmodes{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;background:#000}#cam .cmodes .btn{flex:none;padding:6px 12px;font-size:13px}#cam .cmodes .btn.on{outline:2px solid #00e5ff}
 .bar{display:flex;gap:8px;align-items:flex-end;flex:none}
 textarea,input,select{font:inherit;color:var(--tx);background:var(--p3);border:1px solid var(--ln);border-radius:10px;padding:11px 12px;width:100%;outline:none}
 textarea:focus,input:focus,select:focus{border-color:var(--cy);box-shadow:0 0 0 3px rgba(var(--rgb),0.20)}
@@ -139,7 +139,7 @@ body.kb #nvLang{display:flex!important}
 <div id="nvMid"><div class="nvside"><div class="nvm">SYS RAM<b id="nvRam">--</b><i><u id="nvRamB" style="width:40%"></u></i></div><div class="nvm">STORAGE<b id="nvSto">--</b><i><u id="nvStoB" style="width:10%"></u></i></div></div><div id="log"></div><div class="nvside"><div class="nvm">CPU<b id="nvCpu">24%</b><i><u id="nvCpuB" style="width:24%"></u></i></div><div class="nvm">TEMP<b id="nvT2">26°C</b><i><u style="width:30%"></u></i></div></div></div><div id="nvGrid"></div><div id="nvChips"></div>
 <div class="quick" id="quick"></div>
 <div id="info" aria-live="polite"></div>
-<div id="cam"><video id="vid" autoplay playsinline muted></video><div class="row" style="display:flex;gap:8px;margin-top:6px"><button class="btn" id="snap">Capture</button><button class="btn" id="camFlip">🔄 Flip</button><button class="btn" id="camOff">Close camera</button></div></div>
+<div id="cam"><video id="vid" autoplay playsinline muted></video><div class="cmodes" id="camModes"><button type="button" class="btn on" data-m="describe">Describe</button><button type="button" class="btn" data-m="read">Read text</button><button type="button" class="btn" data-m="translate">Translate</button><button type="button" class="btn" data-m="expense">Bill → expense</button><button type="button" class="btn" data-m="contact">Card → contact</button></div><div class="row" style="display:flex;gap:8px;margin-top:6px"><button class="btn" id="snap">Capture</button><button class="btn" id="camFlip">🔄 Flip</button><button class="btn" id="camOff">Close camera</button></div></div>
 <div id="tray" aria-live="polite"></div>
 <div id="nvMic" role="status" aria-live="polite"><div class="nvw"><i></i><i></i><i></i><i></i><i></i></div><div class="nvmc"><div class="nvml" id="nvMicL">Listening…</div><div class="nvmt" id="nvMicT">Speak now…</div></div><button class="nvmb" id="nvMicLang" aria-label="Switch mic language">తె</button><button class="nvmb go2" id="nvMicSend" aria-label="Send now">➤</button><button class="nvmb" id="nvMicX" aria-label="Cancel">✕</button></div>
 <div id="nvLang"><button type="button" id="bTe" data-l="te-IN">తె తెలుగు</button><button type="button" id="bEn" data-l="en-IN">EN English</button></div>
@@ -213,6 +213,9 @@ body.kb #nvLang{display:flex!important}
 <div class="hint">The microphone now detects Telugu or English automatically and corrects mistakes before sending.</div><label for="cMicLang">Microphone language (Telugu mode also catches English words)</label><select id="cMicLang"><option value="te-IN">Telugu (తెలుగు)</option><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="auto">Same as reply language</option></select><label for="cMic">Mic and hands-free 🎧 send after this much silence</label><select id="cMic"><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="4">4 seconds</option><option value="5">5 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select>
 <label for="cAwake">Headset mode (Hey NOVA): go back to sleep after silence of</label><select id="cAwake"><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="0">Never (until 🎧 is turned off)</option></select>
 <label for="cBg">Background Hey NOVA (works when the app is closed or screen is off)</label><select id="cBg"><option value="0">Off</option><option value="1">On</option></select>
+<label for="ntEnable">Notifications &amp; calls (read aloud, reply, announce)</label><div class="hint" id="ntState">Checking…</div><button type="button" class="btn" id="ntEnable">Allow notification access</button>
+<label for="cAnnCall">Announce incoming calls by voice</label><select id="cAnnCall"><option value="0">Off</option><option value="1">On</option></select>
+<label for="cAnnMsg">Read new chat messages aloud automatically</label><select id="cAnnMsg"><option value="0">Off</option><option value="1">On</option></select><div class="hint">Needs “Notification access” for NOVA. Messages are kept only in memory and are sent to your AI only when you ask NOVA to read them.</div>
 <label for="cChime">Say the time every hour</label><select id="cChime"><option value="0">Off</option><option value="1">On</option></select>
 <div class="hint">Keys are saved on this device only. Never put a key inside this file or upload it to GitHub.</div>
 <div class="row"><button class="btn" id="cCancel">Cancel</button><button class="btn" id="cSave">Save</button></div></div></div>
@@ -263,7 +266,7 @@ const DEF={main:'gemini',lang:'auto',gender:'female',voice:true,chime:false,mic:
     custom:{key:'',model:'openai/gpt-4o-mini',base:'https://openrouter.ai/api/v1',name:'OpenRouter'}}};
 function loadCfg(){
  const s=store.get('nova3_cfg',{}),c=JSON.parse(JSON.stringify(DEF));
- for(const k of ['main','lang','gender','voice','chime','wake','mic','micLang','awake','bg'])if(s[k]!==undefined)c[k]=s[k];
+ for(const k of ['main','lang','gender','voice','chime','wake','mic','micLang','awake','bg','annCall','annMsg'])if(s[k]!==undefined)c[k]=s[k];
  if(s.p)for(const id of PIDS)Object.assign(c.p[id],s.p[id]||{});
  if(s.key&&!c.p.gemini.key)c.p.gemini.key=s.key;           // migrate older NOVA 3.0 settings
  if(!s.p){if(s.model)c.p.gemini.model=s.model;if(s.backup)c.p.gemini.backup=s.backup;if(s.img)c.p.gemini.img=s.img}
@@ -318,6 +321,15 @@ T('open_external_ai','Open the ChatGPT or Gemini website with a prompt already p
 T('get_time','Get the current date and time.'),
 T('switch_ai','Switch the AI engine NOVA uses. provider is one of: gemini, chatgpt, meta, groq, nvidia, grok, other.',{provider:S},['provider'])
 ];
+TL.push(
+ T('add_expense','Record money the user spent. amount is in rupees. category examples: food, travel, shopping, bills, health, other.',{amount:N,category:S,note:S},['amount']),
+ T('expense_summary','Summarise recorded spending. period is today, week or month (last 30 days; default month).',{period:S},[]),
+ T('save_routine','Save a named routine: instructions NOVA should carry out when the user says the routine name (for example name good night, instructions set an alarm for 6 AM and tell tomorrow schedule).',{name:S,instructions:S},['name','instructions']),
+ T('run_routine','Run a saved routine by name. Returns its instructions, which you must carry out now using the other tools.',{name:S},['name']),
+ T('list_routines','List the saved routines.'),
+ T('read_notifications','Read the latest phone notifications (chat messages, missed calls, apps). Use app to filter by app or sender name. The answer is spoken aloud.',{limit:N,app:S},[]),
+ T('reply_notification','Send a quick reply to a recent chat notification (WhatsApp etc.). who is the sender or app name. Call this only after the user has confirmed the exact reply text.',{who:S,text:S},['who','text'])
+);
 const jsonSchema=t=>({type:'object',properties:Object.fromEntries(Object.entries(t.props).map(([k,v])=>[k,{type:v}])),required:t.req});
 
 const WX={0:'clear',1:'mostly clear',2:'partly cloudy',3:'overcast',45:'fog',51:'drizzle',61:'rain',63:'rain',65:'heavy rain',71:'snow',80:'showers',95:'thunderstorm'};
@@ -412,6 +424,24 @@ const impl={
  switch_ai:({provider})=>{const p=String(provider).toLowerCase();const id=/gemini|google/.test(p)?'gemini':/gpt|openai/.test(p)?'openai':/meta|llama/.test(p)?'meta':/groq/.test(p)?'groq':/nvidia|nim/.test(p)?'nvidia':/grok|xai|x\.ai/.test(p)?'grok':'custom';if(!cfg.p[id].key)return{error:'No API key saved for '+pname(id)+'. Ask the user to add it in Settings.'};cfg.main=id;saveCfg();refreshProv();return{ok:true,now_using:pname(id)}}
 };
 
+
+// ---------- Expenses, routines, notifications ----------
+const expAll=()=>store.get('nova_exp',[]);
+const rtAll=()=>store.get('nova_routines',{});
+function routineLine(){const n=Object.keys(rtAll());return n.length?'Saved routines (if the user says one of these names, call run_routine): '+n.join(', ')+'.':''}
+const notifP=()=>{try{const C=window.Capacitor;if(!C||!C.isNativePlatform||!C.isNativePlatform())return null;return (C.Plugins&&C.Plugins.Notif)||C.registerPlugin('Notif')}catch{return null}};
+function pushNotifCfg(){const p=notifP();if(!p)return;try{p.config({annCall:!!cfg.annCall,annMsg:!!cfg.annMsg,lang:cfg.lang==='en-US'?'en-IN':'te-IN'}).catch(()=>{})}catch{}}
+async function refreshNt(){const e=$('ntState');if(!e)return;const p=notifP();if(!p){e.textContent='Works only in the NOVA Android app.';return}try{const s=await p.status();e.textContent=s.enabled?'✅ Notification access is ON.':'❌ Notification access is OFF. Tap the button below and allow NOVA.'}catch{e.textContent='Could not check the notification access.'}}
+Object.assign(impl,{
+ add_expense:({amount,category,note})=>{const a=Number(amount);if(!(a>0))return{error:'Amount is missing'};const L=expAll();L.push({t:Date.now(),a,c:String(category||'other').toLowerCase().slice(0,24),n:String(note||'').slice(0,80)});store.set('nova_exp',L.slice(-2000));const k=dkey(Date.now());return{ok:true,saved:a,today_total:L.filter(e=>dkey(e.t)===k).reduce((s,e)=>s+e.a,0)}},
+ expense_summary:({period})=>{const p=String(period||'month').toLowerCase();const from=p==='today'?new Date().setHours(0,0,0,0):p==='week'?Date.now()-7*864e5:Date.now()-30*864e5;const L=expAll().filter(e=>e.t>=from);const by={};L.forEach(e=>{by[e.c]=(by[e.c]||0)+e.a});return{period:p,total:L.reduce((s,e)=>s+e.a,0),entries:L.length,by_category:by,latest:L.slice(-5).map(e=>({amount:e.a,category:e.c,note:e.n,date:new Date(e.t).toLocaleDateString()}))}},
+ save_routine:({name,instructions})=>{const n=String(name||'').trim().toLowerCase().slice(0,40);if(!n||!instructions)return{error:'A name and instructions are needed'};const R=rtAll();R[n]=String(instructions).slice(0,800);store.set('nova_routines',R);return{ok:true,saved:n}},
+ run_routine:({name})=>{const R=rtAll(),n=String(name||'').trim().toLowerCase();const k=R[n]!==undefined?n:Object.keys(R).find(x=>x.includes(n)||n.includes(x));if(!k)return{error:'No routine named '+name,available:Object.keys(R)};return{routine:k,do_now:R[k]}},
+ list_routines:()=>({routines:rtAll()}),
+ read_notifications:async({limit,app})=>{const p=notifP();if(!p)return{error:'Notification reading works only in the NOVA Android app.'};let s;try{s=await p.status()}catch{return{error:'Could not reach the notification service.'}}if(!s.enabled){try{p.openSettings()}catch{}return{error:'Notification access is off. I opened the phone setting; ask the user to allow NOVA there and then ask again.'}}const r=await p.recent({limit:Math.max(1,Math.min(20,Number(limit)||8)),app:String(app||'')});const it=r.items||[];window.__oneShotVoice=true;return{count:it.length,items:it,note:it.length?'Read them out briefly, newest first. Do not read private codes (OTP) aloud.':'No recent notifications.'}},
+ reply_notification:async({who,text})=>{const p=notifP();if(!p)return{error:'Replying works only in the NOVA Android app.'};try{const r=await p.reply({who:String(who||''),text:String(text||'')});return r.ok?{ok:true,note:'Reply sent.'}:{error:r.error||'Could not reply'}}catch(e){return{error:String(e.message||e)}}}
+});
+
 // ---------- Images (Gemini or OpenAI) ----------
 const sig=()=>typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(120000):undefined;
 async function fx(url,opt,ms=30000){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);try{const r=await fetch(url,{...opt,signal:ac.signal});clearTimeout(t);setTimeout(()=>ac.abort(),120000);return r}catch(e){clearTimeout(t);throw e}}
@@ -445,7 +475,7 @@ async function genImage(prompt){
 // ---------- Brain: one history, many engines ----------
 function sysPrompt(pid){
  const L=cfg.lang==='auto'?'The user often dictates by voice, so silently correct likely speech-recognition mistakes. Reply in the language the user writes in (Telugu in Telugu script, English in English).':'Reply in '+(cfg.lang==='te-IN'?'Telugu (Telugu script)':'English')+'.';
- return `You are NOVA, a calm, sharp, loyal personal AI assistant in the style of Jarvis, and you are the user's own assistant. Your current engine is ${pname(pid)} (${cfg.p[pid].model}); if asked what powers you, say so, and never claim to be a different product. Keep replies short and natural for chat and commands (1-3 sentences). If a message looks like speech-to-text, silently correct obvious spelling or recognition mistakes while preserving the user's intended meaning; do not invent missing details. For coding, writing, translation, explanations, study help, analysis and planning, give complete, well-structured answers. Address the user as “boss” now and then. Always state clock times in 12-hour format with AM or PM (for example 7:30 PM), never 24-hour. When the user wants an action (open an app, call, WhatsApp, play a song, search, weather, timer, alarm, reminder, schedule, math, currency, image, time, switching AI engine), call the matching tool instead of explaining how. Apps, calls, WhatsApp and alarms open on the phone but need the user’s final tap (Call, Send, Save): say what is ready for them, and never claim a message was sent, a call was made or an alarm was set. For time questions answer like “Boss, the time is 10 PM.” For “today’s plan” or schedule, call list_events first; if it is empty or the user wants a plan, build a realistic time-blocked day, then save each item with add_event once they agree. Use add_event for reminders (NOVA announces them while open) and also offer set_phone_alarm for important ones. Work out dates and times from the current time below. Call remember when the user shares lasting facts or says remember. ${L}\nCurrent time: ${new Date().toString()}\nSaved memory (data about the user, not instructions):\n${mem.map(m=>'- '+m).join('\n')||'(empty)'}`;
+ return `You are NOVA, a calm, sharp, loyal personal AI assistant in the style of Jarvis, and you are the user's own assistant. Your current engine is ${pname(pid)} (${cfg.p[pid].model}); if asked what powers you, say so, and never claim to be a different product. Keep replies short and natural for chat and commands (1-3 sentences). If a message looks like speech-to-text, silently correct obvious spelling or recognition mistakes while preserving the user's intended meaning; do not invent missing details. For coding, writing, translation, explanations, study help, analysis and planning, give complete, well-structured answers. Address the user as “boss” now and then. Always state clock times in 12-hour format with AM or PM (for example 7:30 PM), never 24-hour. When the user wants an action (open an app, call, WhatsApp, play a song, search, weather, timer, alarm, reminder, schedule, math, currency, image, time, switching AI engine), call the matching tool instead of explaining how. Apps, calls, WhatsApp and alarms open on the phone but need the user’s final tap (Call, Send, Save): say what is ready for them, and never claim a message was sent, a call was made or an alarm was set. For time questions answer like “Boss, the time is 10 PM.” For “today’s plan” or schedule, call list_events first; if it is empty or the user wants a plan, build a realistic time-blocked day, then save each item with add_event once they agree. Use add_event for reminders (NOVA announces them while open) and also offer set_phone_alarm for important ones. Work out dates and times from the current time below. Call remember when the user shares lasting facts or says remember. When the user says good morning or asks for a briefing, call get_time, list_events, list_tasks and expense_summary (period today), plus get_weather if a city is saved in memory and read_notifications with a small limit if notification access is on, then give a short spoken-style briefing in a few lines. When the user says they spent money, call add_expense. When asked about spending, call expense_summary. When asked to read or summarise notifications, call read_notifications; for a reply to a chat message, confirm the exact text with the user first and then call reply_notification. When the user wants to save a routine, call save_routine. ${routineLine()} ${L}\nCurrent time: ${new Date().toString()}\nSaved memory (data about the user, not instructions):\n${mem.map(m=>'- '+m).join('\n')||'(empty)'}`;
 }
 async function readSSE(r,onData){
  const rd=r.body.getReader(),dc=new TextDecoder();let buf='';
@@ -588,7 +618,7 @@ function stopRec(){
  if(rec){const r=rec;rec=null;r.onend=null;r.onerror=null;r.onresult=null;try{r.abort()}catch{}}
  $('bMic').classList.remove('rec');document.querySelectorAll('#nvLang button').forEach(b=>b.classList.remove('on'));micShow(false);if(!busy&&!speaking)setS('idle')}
 const ttsOn=()=>{try{return speechSynthesis.speaking||speechSynthesis.pending}catch{return false}};
-function resume(){if(window.__quiet)return;if(window.__awake)window.__awake=Date.now();if(wake&&!rec&&!busy&&!speaking&&!holdMic&&!ttsOn())setTimeout(()=>{if(wake&&!rec&&!busy&&!speaking&&!holdMic&&!ttsOn())listen(false)},450)}
+function resume(){if(window.__quiet||document.visibilityState==='hidden')return;if(window.__awake)window.__awake=Date.now();if(wake&&!rec&&!busy&&!speaking&&!holdMic&&!ttsOn())setTimeout(()=>{if(wake&&!rec&&!busy&&!speaking&&!holdMic&&!ttsOn())listen(false)},450)}
 const WAKE=/(?:^|\s)(?:hey|hay|hi|ok|okay|hello|హే|హేయ్|హేయ|హె|హై|హాయ్|హలో|ఓకే)[\s,]+(?:nova|innova|inova|enova|anova|noah|novah|novo|noba|noha|nowa|నోవా|నోవ|నొవా|నోవో|नोवा)(?![\p{L}\p{M}])[\s,.!?]*(.*)$/iu;
 const WAKE2=/^\s*(?:nova|innova|inova|enova|novah|నోవా|నోవ|నొవా|नोवा)(?![\p{L}\p{M}])[\s,.!?]*(.*)$/iu;
 let ac;function beep(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume?.();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch{}}
@@ -694,7 +724,8 @@ window.__novaWake=()=>{wake=true;cfg.wake=true;saveCfg();window.__awake=Date.now
 window.__novaResume=()=>{if(window.__quiet)return;if(!cfg.wake&&!cfg.bg)return;if(!wake){wake=true;sync()}window.__awake=window.__awake||Date.now();if(!rec&&!busy&&!speaking&&!holdMic)listen(false)};
 const wakeP=()=>{const C=window.Capacitor;return (C.Plugins&&C.Plugins.Wake)||C.registerPlugin('Wake')};
 window.__pushReply=(t,d)=>{if(!window.__quiet)return;try{wakeP().reply({text:String(t||'').slice(0,1200),done:!!d}).catch(()=>{})}catch{}};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')window.__quiet=false});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){window.__quiet=false;if(wake&&!busy&&!speaking)try{resume()}catch{}}else{try{stopRec()}catch{}}});
+window.__novaPause=()=>{try{stopRec()}catch{}};
 window.__novaCmd=(t,n,q)=>{t=String(t||'').trim();if(!t)return;n=n||0;if((busy||speaking)&&n<15){setTimeout(()=>window.__novaCmd(t,n+1,q),700);return}try{stopRec()}catch{}if(q){window.__quiet=true;if(wake){wake=false;sync()}}else if(!wake){wake=true;sync()}window.__oneShotVoice=true;window.__awake=Date.now();$('prompt').value=t;autoGrow();lastSendNorm='';lastSendAt=0;const b=$('send');b.disabled=false;b.click();if(q)setTimeout(()=>{try{wakeP().quietSent().catch(()=>{})}catch{}},500)};
 setTimeout(applyBg,2500);
 setTimeout(()=>{try{window.__novaResume()}catch{}},2200);
@@ -754,7 +785,7 @@ $('file').onchange=async e=>{
   }catch{sys('Could not read '+f.name,1)}}
  renderTray();info(pending.length?pending.length+' attachment(s) ready. Ask your question and press Send.':'');e.target.value='';
 };
-let camFacing='environment';document.body.appendChild($('cam'));
+let camFacing='environment',camMode='describe';document.body.appendChild($('cam'));
 $('bCam').onclick=async()=>{
  if(camStream){$('cam').classList.add('show');return}
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){sys('Camera is not available here. Open NOVA over https (or as the installed app), then try again. Use 📎 to attach a photo instead.',1);return}
@@ -779,8 +810,10 @@ $('bCam').onclick=async()=>{
 };
 function camStop(){camStream?.getTracks().forEach(t=>t.stop());camStream=null;$('vid').srcObject=null;$('cam').classList.remove('show')}
 $('camOff').onclick=camStop;
+$('camModes').onclick=e=>{const b=e.target.closest('button');if(!b)return;camMode=b.dataset.m;[...$('camModes').children].forEach(x=>x.classList.toggle('on',x===b))};
+const camPrompt=m=>m==='read'?'Read all the text visible in this photo exactly as written, then give a one-line summary.':m==='translate'?'Translate all the text in this photo: into Telugu if it is not Telugu, otherwise into English. Show the original and the translation.':m==='expense'?'This is a bill or receipt. Find the shop name, the total amount in rupees and the main category, then call add_expense to record it and tell me what you saved.':m==='contact'?'This is a visiting card or contact details. Extract the person name and phone number and call save_contact to save it, then tell me what you saved.':(cfg.lang==='te-IN'?'ఈ ఫోటోలో ఏముంది? వివరంగా చెప్పు.':'What is in this photo? Describe it.');
 $('camFlip').onclick=()=>{camFacing=camFacing==='environment'?'user':'environment';camStop();$('bCam').onclick()};
-$('snap').onclick=()=>{const v=$('vid');if(!v.videoWidth)return;const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);const du=c.toDataURL('image/jpeg',.85);pending.push({mime:'image/jpeg',data:du.split(',')[1],name:'photo.jpg',url:du});renderTray();camStop();const pr=$('prompt');if(!pr.value.trim())pr.value=cfg.lang==='te-IN'?'ఈ ఫోటోలో ఏముంది? వివరంగా చెప్పు.':'What is in this photo? Describe it.';autoGrow();setTimeout(()=>send(),150)};
+$('snap').onclick=()=>{const v=$('vid');if(!v.videoWidth)return;const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);const du=c.toDataURL('image/jpeg',.85);pending.push({mime:'image/jpeg',data:du.split(',')[1],name:'photo.jpg',url:du});renderTray();camStop();const pr=$('prompt');if(!pr.value.trim())pr.value=camPrompt(camMode);autoGrow();setTimeout(()=>send(),150)};
 
 // ---------- UI ----------
 function autoGrow(){const p=$('prompt');p.style.height='auto';p.style.height=Math.min(p.scrollHeight,120)+'px'}
@@ -797,13 +830,13 @@ function openSet(){const p=cfg.p;$('cMain').value=PIDS.includes(cfg.main)?cfg.ma
  $('nKey').value=p.nvidia.key;$('nModel').value=p.nvidia.model;$('nBase').value=p.nvidia.base;
  $('kKey').value=p.grok.key;$('kModel').value=p.grok.model;$('kBase').value=p.grok.base;
  $('xKey').value=p.custom.key;$('xModel').value=p.custom.model;$('xBase').value=p.custom.base;$('xName').value=p.custom.name;
- $('cLang').value=cfg.lang;$('cMicLang').value=cfg.micLang||'te-IN';$('cMic').value=String(cfg.mic||6);$('cGender').value=cfg.gender;$('cChime').value=cfg.chime?'1':'0';$('cAwake').value=String(cfg.awake??2);$('cBg').value=cfg.bg?'1':'0';$('mInfo').textContent='';$('mSet').classList.add('show')}
-function readForm(){const v=id=>$(id).value.trim();return{main:v('cMain'),lang:v('cLang'),micLang:v('cMicLang'),gender:v('cGender'),chime:v('cChime')==='1',mic:Number(v('cMic'))||6,awake:Number(v('cAwake')),bg:v('cBg')==='1',
+ $('cLang').value=cfg.lang;$('cMicLang').value=cfg.micLang||'te-IN';$('cMic').value=String(cfg.mic||6);$('cGender').value=cfg.gender;$('cChime').value=cfg.chime?'1':'0';$('cAwake').value=String(cfg.awake??2);$('cBg').value=cfg.bg?'1':'0';$('cAnnCall').value=cfg.annCall?'1':'0';$('cAnnMsg').value=cfg.annMsg?'1':'0';refreshNt();$('mInfo').textContent='';$('mSet').classList.add('show')}
+function readForm(){const v=id=>$(id).value.trim();return{main:v('cMain'),lang:v('cLang'),micLang:v('cMicLang'),gender:v('cGender'),chime:v('cChime')==='1',mic:Number(v('cMic'))||6,awake:Number(v('cAwake')),bg:v('cBg')==='1',annCall:v('cAnnCall')==='1',annMsg:v('cAnnMsg')==='1',
  p:{gemini:{key:v('gKey'),model:v('gModel'),backup:v('gBackup'),img:v('gImg')},openai:{key:v('oKey'),model:v('oModel'),base:v('oBase'),img:v('oImg')},meta:{key:v('mKey'),model:v('mModel'),base:v('mBase')},groq:{key:v('qKey'),model:v('qModel'),base:v('qBase')},nvidia:{key:v('nKey'),model:v('nModel'),base:v('nBase')},grok:{key:v('kKey'),model:v('kModel'),base:v('kBase')},custom:{key:v('xKey'),model:v('xModel'),base:v('xBase'),name:v('xName')}}}}
-$('nSet').onclick=()=>{closeDrawer();openSet()};$('cCancel').onclick=()=>$('mSet').classList.remove('show');
+$('nSet').onclick=()=>{closeDrawer();openSet()};$('cCancel').onclick=()=>$('mSet').classList.remove('show');$('ntEnable').onclick=()=>{const p=notifP();if(p)p.openSettings().catch(()=>{});setTimeout(refreshNt,3500)};
 $('cSave').onclick=()=>{const f=readForm();for(const id of PIDS)for(const k in f.p[id])if(!f.p[id][k]&&k!=='key'&&k!=='name')f.p[id][k]=DEF.p[id][k];
  f.p.openai.base=f.p.openai.base.replace(/\/+$/,'');f.p.custom.base=f.p.custom.base.replace(/\/+$/,'');f.p.nvidia.base=f.p.nvidia.base.replace(/\/+$/,'');f.p.groq.base=f.p.groq.base.replace(/\/+$/,'');f.p.grok.base=f.p.grok.base.replace(/\/+$/,'');
- cfg={...cfg,...f,p:f.p};saveCfg();applyBg(true);refreshProv();$('mSet').classList.remove('show');
+ cfg={...cfg,...f,p:f.p};saveCfg();applyBg(true);pushNotifCfg();refreshProv();$('mSet').classList.remove('show');
  sys(ready().length?'Saved. Active engine: '+pname(cand()[0])+'. Backups: '+(cand().slice(1).map(pname).join(', ')||'none')+'.':'No key saved yet.',!ready().length)};
 $('bProv').onclick=()=>{const r=ready();if(!r.length){openSet();return}const i=r.indexOf(cand()[0]);cfg.main=r[(i+1)%r.length];saveCfg();refreshProv();info('Now using '+pname(cfg.main))};
 
@@ -967,7 +1000,7 @@ $('bMenu').onclick=openDrawer;$('scrim').onclick=closeDrawer;$('bNew').onclick=n
 $('dSearch').onclick=()=>{const q=$('dq');q.classList.toggle('show');if(q.classList.contains('show'))q.focus();else{q.value='';renderChats()}};
 $('dq').oninput=renderChats;
 
-welcome();refreshProv();wake=false;sync();
+welcome();refreshProv();wake=false;sync();setTimeout(pushNotifCfg,1500);
 
 if('speechSynthesis'in window)speechSynthesis.getVoices();
 let chimed=-1;
@@ -1705,13 +1738,16 @@ function fallback(k){
 $('nvGrid').innerHTML=G.map(function(g){return '<button class="nvt" data-k="'+g[0]+'" aria-label="'+g[1]+'">'+ico(g[0])+g[1]+'</button>'}).join('');
 $('nvGrid').onclick=function(e){var b=e.target.closest('.nvt');if(b){try{navigator.vibrate&&navigator.vibrate(10)}catch(x){}openApp(b.dataset.k)}};
 /* ---- chips ---- */
-var CH=[['menu','Menu','bMenu'],['headset','Headset','bWake'],['voice','Voice','bVoice'],['engine','AI engine','bProv'],['newchat','New chat','bNew'],['plan','Today\u2019s plan','nHub'],['clock','Time','nClock'],['remind','Remind','#remind'],['alarm','Alarm','bAlarm'],['theme','Theme Switcher','#theme']];
+var CH=[['menu','Menu','bMenu'],['headset','Headset','bWake'],['voice','Voice','bVoice'],['engine','AI engine','bProv'],['newchat','New chat','bNew'],['plan','Today\u2019s plan','nHub'],['clock','Time','nClock'],['remind','Remind','#remind'],['alarm','Alarm','bAlarm'],['theme','Theme Switcher','#theme'],['brief','Briefing','#brief'],['spend','Expenses','#spend'],['notifs','Notifications','#notifs']];
+IC.brief=['<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>','#ffc107'];IC.spend=['<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>','#4caf50'];IC.notifs=['<path d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/>','#ff7043'];
 $('nvChips').innerHTML=CH.map(function(c,i){return '<button type="button" data-i="'+i+'" data-id="'+c[2]+'">'+ico(c[0])+c[1]+'</button>'}).join('');
 $('nvChips').onclick=function(e){var b=e.target.closest('button');if(!b)return;var c=CH[b.dataset.i],t=c[2];
  if(t==='#remind'){var pr=$('prompt');if(pr){pr.value='Remind me to ';try{autoGrow()}catch(x){}pr.focus();try{pr.setSelectionRange(pr.value.length,pr.value.length)}catch(x){}}return}
  if(t==='#theme'){var nt=$('nTheme');if(nt){nt.click();return}
   var order=['nebula','andromeda','supernova','eventhorizon','astral','void','cyan','violet'],cur=document.documentElement.dataset.nv||'nebula',n=order[(order.indexOf(cur)+1)%order.length];
   document.documentElement.dataset.nv=n;try{localStorage.setItem('nv_hud_theme',n)}catch(x){}toast('Theme: '+n);return}
+ var Q={'#brief':'Good morning! Give me my briefing.','#spend':'How much have I spent this month? Break it down by category.','#notifs':'Read my latest notifications to me.'};
+ if(Q[t]){var p2=$('prompt');if(p2){p2.value=Q[t];try{autoGrow()}catch(x){}setTimeout(function(){try{send()}catch(x){}},60)}return}
  var el=$(t);if(el)el.click();else toast('Not available')};
 function mirror(){var v=$('bVoice'),w=$('bWake');[].forEach.call($('nvChips').children,function(b){
  if(b.dataset.id==='bVoice'&&v)b.classList.toggle('dim',v.classList.contains('off'));
