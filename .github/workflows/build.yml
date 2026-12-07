@@ -59,6 +59,8 @@ jobs:
           sed -i 's|</manifest>|<uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" /><uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" /><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" /></manifest>|' $M
           sed -i 's|</application>|<service android:name=".NovaWakeService" android:exported="false" android:foregroundServiceType="microphone" /></application>|' $M
           grep -q "NovaWakeService" $M || (echo "wake service missing" && exit 1)
+          sed -i 's|</application>|<receiver android:name=".NovaSchedReceiver" android:exported="false" /></application>|' $M
+          grep -q "NovaSchedReceiver" $M || (echo "sched receiver missing" && exit 1)
           sed -i 's|</application>|<service android:name=".NovaNotifService" android:exported="true" android:label="NOVA" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service></application>|' $M
           grep -q "NovaNotifService" $M || (echo "notif service missing" && exit 1)
           S=android/app/src/main/res/values/strings.xml
@@ -87,6 +89,7 @@ jobs:
                   registerPlugin(TtsPlugin.class);
                   registerPlugin(DevicePlugin.class);
                   registerPlugin(WakePlugin.class);
+          registerPlugin(SchedPlugin.class);
                   registerPlugin(NotifPlugin.class);
                   super.onCreate(savedInstanceState);
               }
@@ -112,6 +115,14 @@ jobs:
               public void onResume() {
                   super.onResume();
                   vis = true;
+                  Intent it2 = getIntent();
+                  if (it2 != null && it2.getBooleanExtra("nova_sched", false)) {
+                      it2.removeExtra("nova_sched");
+                      if (android.os.Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
+                      final android.webkit.WebView wv = getBridge().getWebView();
+                      wv.postDelayed(new Runnable() { public void run() { wv.evaluateJavascript("window.__novaSched&&window.__novaSched()", null); } }, 2500);
+                      wv.postDelayed(new Runnable() { public void run() { wv.evaluateJavascript("window.__novaSched&&window.__novaSched()", null); } }, 6000);
+                  }
                   if (NovaWakeService.inst != null) NovaWakeService.inst.setPaused(true);
                   Intent it = getIntent();
                   final String cmd = it == null ? null : it.getStringExtra("nova_cmd");
@@ -692,6 +703,81 @@ jobs:
               }
           }
           JAVAEOF
+          cat > $D/SchedPlugin.java << 'JAVAEOF'
+          package com.nova.assistant;
+
+          import android.app.AlarmManager;
+          import android.app.PendingIntent;
+          import android.content.Context;
+          import android.content.Intent;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "Sched")
+          public class SchedPlugin extends Plugin {
+              private PendingIntent op(String id) {
+                  Context c = getContext();
+                  Intent i = new Intent(c, NovaSchedReceiver.class);
+                  i.putExtra("id", id);
+                  return PendingIntent.getBroadcast(c, id.hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+              }
+
+              @PluginMethod
+              public void set(PluginCall call) {
+                  try {
+                      String id = call.getString("id", "0");
+                      long at = call.getData().optLong("at", 0);
+                      AlarmManager am = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+                      PendingIntent show = PendingIntent.getActivity(getContext(), 0, new Intent(getContext(), MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), op(id));
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject(String.valueOf(e.getMessage()));
+                  }
+              }
+
+              @PluginMethod
+              public void cancel(PluginCall call) {
+                  try {
+                      AlarmManager am = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+                      am.cancel(op(call.getString("id", "0")));
+                  } catch (Exception ignored) {}
+                  call.resolve();
+              }
+          }
+          JAVAEOF
+          cat > $D/NovaSchedReceiver.java << 'JAVAEOF'
+          package com.nova.assistant;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+
+          public class NovaSchedReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context ctx, Intent in) {
+                  Intent i = new Intent(ctx, MainActivity.class);
+                  i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                  i.putExtra("nova_sched", true);
+                  try { ctx.startActivity(i); } catch (Exception e) {}
+                  try {
+                      NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                      if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("nova_sched", "NOVA scheduled messages", NotificationManager.IMPORTANCE_HIGH));
+                      PendingIntent pi = PendingIntent.getActivity(ctx, 2, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, "nova_sched") : new Notification.Builder(ctx);
+                      b.setContentTitle("NOVA: scheduled WhatsApp message").setContentText("Tap to send it now").setSmallIcon(android.R.drawable.ic_dialog_email).setContentIntent(pi).setAutoCancel(true).setFullScreenIntent(pi, true);
+                      nm.notify(9, b.build());
+                  } catch (Exception e) {}
+              }
+          }
+          JAVAEOF
           cat > $D/NovaNotifService.java << 'JAVAEOF'
           package com.nova.assistant;
 
@@ -751,7 +837,8 @@ jobs:
                       Notification n = sbn.getNotification();
                       String pkg = sbn.getPackageName();
                       if (getPackageName().equals(pkg)) return;
-                      boolean isCall = Notification.CATEGORY_CALL.equals(n.category);
+                      String lowPkg = pkg.toLowerCase(Locale.ROOT);
+                      boolean isCall = Notification.CATEGORY_CALL.equals(n.category) || lowPkg.contains("incallui") || lowPkg.contains("dialer") || lowPkg.contains("telecom") || lowPkg.equals("com.android.phone");
                       if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
                       Bundle e = n.extras;
                       String title = str(e.getCharSequence(Notification.EXTRA_TITLE));
@@ -784,7 +871,23 @@ jobs:
                       SharedPreferences p = prefs(this);
                       if (isCall) {
                           String low = (text + " " + title).toLowerCase(Locale.ROOT);
-                          boolean incoming = n.fullScreenIntent != null || low.contains("incoming") || low.contains("ringing");
+                          boolean ringing = false;
+                          try { ringing = ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode() == android.media.AudioManager.MODE_RINGTONE; } catch (Exception ex) {}
+                          boolean incoming = n.fullScreenIntent != null || low.contains("incoming") || low.contains("ringing") || ringing;
+                          if (!incoming && p.getBoolean("annCall", false) && !announced.contains(it.key)) {
+                              final String ck = it.key, ct = title;
+                              int[] waits = {500, 1200, 2500};
+                              for (int w = 0; w < waits.length; w++) {
+                                  main.postDelayed(new Runnable() {
+                                      public void run() {
+                                          try {
+                                              if (announced.contains(ck)) return;
+                                              if (((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode() == android.media.AudioManager.MODE_RINGTONE) { announced.add(ck); announceCall(ct); }
+                                          } catch (Exception ignored) {}
+                                      }
+                                  }, waits[w]);
+                              }
+                          }
                           if (incoming && p.getBoolean("annCall", false) && !announced.contains(it.key)) {
                               announced.add(it.key);
                               String who = title.length() > 0 ? title : "unknown number";
@@ -817,6 +920,14 @@ jobs:
                       PackageManager pm = getPackageManager();
                       return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
                   } catch (Exception e) { return pkg; }
+              }
+
+              private void announceCall(String title) {
+                  SharedPreferences p = prefs(this);
+                  String who = title.length() > 0 ? title : "unknown number";
+                  if (who.matches("[+\\d\\s-]+")) who = who.replaceAll("[^\\d+]", " ").replaceAll("(?<=\\d)", " ").trim();
+                  boolean te = p.getString("lang", "te-IN").startsWith("te");
+                  say(te ? who + " \u0c15\u0c3e\u0c32\u0c4d \u0c1a\u0c47\u0c38\u0c4d\u0c24\u0c41\u0c28\u0c4d\u0c28\u0c3e\u0c30\u0c41" : who + " is calling", p.getString("lang", "te-IN"));
               }
 
               /* ---------- speaking ---------- */
