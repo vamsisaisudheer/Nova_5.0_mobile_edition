@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><script>try{document.documentElement.dataset.nv=localStorage.getItem('nv_hud_theme')||'nebula'}catch(e){document.documentElement.dataset.nv='nebula'}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03090d">
-<meta name="description" content="NOVA 5.5 - your personal AI assistant">
+<meta name="description" content="NOVA 6.0 - your personal AI assistant">
 <meta name="application-name" content="NOVA">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>NOVA 5.5</title>
+<title>NOVA 6.0</title>
 <style>
 :root{--bg:#03090d;--pn:#071a21;--ln:#12707c;--cy:#36f3ee;--tx:#d9ffff;--mu:#6fa7af;--rd:#ff526b;--gr:#55ffb0;--am:#f5d76e}
 *{box-sizing:border-box}html,body{height:100%}
@@ -261,7 +261,7 @@ const DEF={main:'gemini',lang:'auto',gender:'female',voice:true,chime:false,mic:
     openai:{key:'',model:'gpt-4o-mini',base:'https://api.openai.com/v1',img:'gpt-image-1'},
     meta:{key:'',model:'Llama-4-Maverick-17B-128E-Instruct-FP8',base:'https://api.llama.com/compat/v1'},
     groq:{key:'',model:'openai/gpt-oss-120b',base:'https://api.groq.com/openai/v1'},
-    nvidia:{key:'',model:'meta/llama-3.3-70b-instruct',base:'https://integrate.api.nvidia.com/v1'},
+    nvidia:{key:'',model:'NVIDIA: Nemotron 3 Ultra (free)',base:'https://withered-smoke-4714.vamsisaisudheer.workers.dev/v1'},
     grok:{key:'',model:'grok-4',base:'https://api.x.ai/v1'},
     custom:{key:'',model:'openai/gpt-4o-mini',base:'https://openrouter.ai/api/v1',name:'OpenRouter'}}};
 function loadCfg(){
@@ -271,6 +271,7 @@ function loadCfg(){
  if(s.key&&!c.p.gemini.key)c.p.gemini.key=s.key;           // migrate older NOVA 3.0 settings
  if(!s.p){if(s.model)c.p.gemini.model=s.model;if(s.backup)c.p.gemini.backup=s.backup;if(s.img)c.p.gemini.img=s.img}
  c.v=s.v||0;if(c.v<2){Object.assign(c.p.gemini,{model:DEF.p.gemini.model,backup:DEF.p.gemini.backup,img:DEF.p.gemini.img});c.v=2;store.set('nova3_cfg',c)}
+ if(c.v<3){const n=c.p.nvidia;if(!n.base||n.base==='https://integrate.api.nvidia.com/v1'||n.model==='meta/llama-3.3-70b-instruct')Object.assign(n,{model:DEF.p.nvidia.model,base:DEF.p.nvidia.base});c.v=3;store.set('nova3_cfg',c)}
  return c}
 let cfg=loadCfg();
 const saveCfg=()=>store.set('nova3_cfg',cfg);
@@ -535,11 +536,33 @@ async function callOpenAI(bubble,pid){
 const callAI=(pid,bubble)=>pid==='gemini'?callGemini(bubble):callOpenAI(bubble,pid);
 
 function trim(){if(history.length<=40)return;let i=history.length-28;while(i<history.length&&history[i].role!=='user')i++;history=history.slice(i)}
+// ---------- Offline chat (no internet) ----------
+async function offlineReply(t){
+ const te=/[\u0C00-\u0C7F]/.test(t),q=t.toLowerCase().trim(),notes=()=>{try{return JSON.parse(store.get('nova_notes','[]'))||[]}catch{return[]}};
+ const setN=a=>store.set('nova_notes',JSON.stringify(a.slice(-50)));
+ let m;
+ if(/\b(clear|delete) (all )?(my )?notes\b/.test(q)){setN([]);return 'Notes cleared, boss.'}
+ if(m=q.match(/^(?:remember|note|note down|save note|remind me)(?: that)?\s+(.+)/)){const a=notes();a.push(t.replace(/^\S+(\s+(down|that))?\s+/i,'').trim());setN(a);return 'Saved offline: "'+a[a.length-1]+'".'}
+ if(/\b(my notes|show notes|read notes|what did i (ask you to )?(remember|note)|notes)\b/.test(q)){const a=notes();return a.length?'Your notes:\n'+a.map((x,i)=>(i+1)+'. '+x).join('\n'):'You have no saved notes.'}
+ if(/\b(time|what time)\b|\u0c38\u0c2e\u0c2f\u0c02|\u0c1f\u0c48\u0c2e\u0c4d/.test(q))return (te?'ఇప్పుడు సమయం ':'It is ')+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(te?', బాస్.':', boss.');
+ if(/\b(date|today|day is it)\b|\u0c24\u0c47\u0c26\u0c40|\u0c08\u0c30\u0c4b\u0c1c\u0c41/.test(q))return (te?'ఈ రోజు ':'Today is ')+new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long',year:'numeric'})+(te?', బాస్.':', boss.');
+ if(/\bbattery\b|\u0c2c\u0c4d\u0c2f\u0c3e\u0c1f\u0c30\u0c40/.test(q)){try{const b=await navigator.getBattery();return 'Battery is '+Math.round(b.level*100)+'%'+(b.charging?' and charging.':'.')}catch{return 'I cannot read the battery in this browser.'}}
+ const ex=q.replace(/[x\u00d7]/g,'*').replace(/\u00f7/g,'/').replace(/\b(what is|whats|calculate|calc|plus|minus|times|divided by|equals?)\b/g,s=>({plus:'+',minus:'-',times:'*','divided by':'/'}[s]||'')).replace(/[=?]/g,'').trim();
+ if(/^[\d\s+\-*/().%]+$/.test(ex)&&/\d\s*[+\-*/%]\s*\d/.test(ex)){try{const v=Function('"use strict";return('+ex+')')();if(isFinite(v))return ex.replace(/\s+/g,' ')+' = '+(+v.toFixed(6))}catch{}}
+ if(/^(hi|hello|hey|namaste|hii+|\u0c39\u0c32\u0c4b|\u0c28\u0c2e\u0c38\u0c4d\u0c24\u0c47)\b/.test(q)||/\u0c28\u0c2e\u0c38\u0c4d\u0c24\u0c47|\u0c39\u0c32\u0c4b/.test(q))return te?'నమస్తే బాస్! ఇంటర్నెట్ లేదు, కానీ ఆఫ్‌లైన్‌లో నేను ఉన్నాను.':'Hello boss! I am offline right now, but I am here.';
+ if(/how are you|\u0c0e\u0c32\u0c3e \u0c09\u0c28\u0c4d\u0c28\u0c3e\u0c35\u0c41/.test(q))return te?'నేను బాగున్నాను బాస్.':'I am running fine, boss, even without internet.';
+ if(/who are you|your name|\u0c28\u0c40 \u0c2a\u0c47\u0c30\u0c41/.test(q))return 'I am NOVA 6.0, your personal assistant. Offline I can do phone commands, time, date, battery, maths and notes.';
+ if(/thank|\u0c27\u0c28\u0c4d\u0c2f\u0c35\u0c3e\u0c26/.test(q))return te?'సంతోషం బాస్!':'Anytime, boss!';
+ if(/good (morning|night|evening|afternoon)/.test(q))return 'Good '+q.match(/morning|night|evening|afternoon/)[0]+', boss!';
+ if(/\bjoke\b/.test(q)){const J=['Why do programmers prefer dark mode? Because light attracts bugs.','I told my phone I needed space. It opened the gallery full of screenshots.','There are 10 kinds of people: those who understand binary and those who do not.'];return J[Math.floor(Math.random()*J.length)]}
+ return te?'ఇంటర్నెట్ లేదు బాస్. ఆఫ్‌లైన్‌లో నేను ఫోన్ కమాండ్స్ (కాల్, టార్చ్, వాల్యూమ్...), సమయం, తేదీ, బ్యాటరీ, లెక్కలు, నోట్స్ చేయగలను. AI జవాబులకు ఇంటర్నెట్ కావాలి.':'No internet, boss. Offline I can do phone commands (call, torch, volume...), time, date, battery, maths and notes ("remember ..."). For AI answers I need internet.';
+}
 async function send(raw){
  let text=(raw??$('prompt').value).trim();if(!text&&pending.length)text='Read the attachment and tell me what it says, then help me with it.';if(!text||busy)return;
  {const nt=text.toLowerCase().replace(/\s+/g,' ');if(nt===lastSendNorm&&Date.now()-lastSendAt<4000)return;lastSendNorm=nt;lastSendAt=Date.now()}
  if(!pending.length&&!busy){const ex=parseExternal(text);if(ex){$('prompt').value='';autoGrow();addMsg(text,'YOU');if(!curId){curId=newId();curTitle=text.slice(0,48)}
   history.push({role:'user',text},{role:'assistant',text:'(Opened '+(ex.eng==='gemini'?'Gemini':'ChatGPT')+' with the prompt.)'});openExternal(ex.eng,ex.prompt);saveCur();return}}
+ if(!navigator.onLine&&!pending.length){$('prompt').value='';autoGrow();addMsg(text,'YOU');if(!curId){curId=newId();curTitle=text.slice(0,48)}const orp=await offlineReply(text);history.push({role:'user',text},{role:'assistant',text:orp});addMsg(orp,'NOVA \xb7 OFFLINE');speak(orp);saveCur();return}
  if(!ready().length){openSet();sys('Add at least one AI key first (Gemini, ChatGPT, Meta, Groq, NVIDIA, Grok or Other).',1);return}
  $('prompt').value='';autoGrow();
  const files=pending.filter(p=>p.mime),notes=files.filter(p=>!OAI_OK(p.mime)||!p.data).map(p=>'[Attached file: '+p.name+' ('+p.mime+', '+fmtSize(p.size)+')'+(p.data?'. This format may not be readable by the current model; if you cannot open it, say so and ask the user to paste the text.':'. Too large to embed, so only its name and size are available.')+']'),extra=pending.filter(p=>p.txt).map(p=>p.txt).concat(notes).join('\n\n');
@@ -820,7 +843,7 @@ function autoGrow(){const p=$('prompt');p.style.height='auto';p.style.height=Mat
 $('prompt').addEventListener('input',autoGrow);
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 $('send').onclick=()=>send();
-function welcome(){const _h=new Date().getHours(),_g=(_h>=5&&_h<12?'Good morning':_h>=12&&_h<17?'Good afternoon':_h>=17&&_h<21?'Good evening':'Good night')+', Boss. ';addMsg2(_g+(ready().length?'NOVA 5.5 online with '+ready().map(pname).join(', ')+'. Type, tap the mic, or tap 🎧 for hands-free talking.':'NOVA 5.5 online. Open ☰ → Settings and paste a key for Gemini, ChatGPT, Meta Llama or another AI to begin.'))}
+function welcome(){const _h=new Date().getHours(),_g=(_h>=5&&_h<12?'Good morning':_h>=12&&_h<17?'Good afternoon':_h>=17&&_h<21?'Good evening':'Good night')+', Boss. ';addMsg2(_g+(ready().length?'NOVA 6.0 online with '+ready().map(pname).join(', ')+'. Type, tap the mic, or tap 🎧 for hands-free talking.':'NOVA 6.0 online. Open ☰ → Settings and paste a key for Gemini, ChatGPT, Meta Llama or another AI to begin.'))}
 [['📅 Today’s plan','What is my plan for today?'],['🕒 Time','What time is it?'],['⏰ Remind','Remind me to '],['⏰ Alarm','Set an alarm for '],['🖼 Image · ChatGPT','ChatGPT: generate image of '],['📄 PDF · Gemini','Gemini: make PDF about '],['🎵 Play','Play '],['📞 Call','Call '],['📱 Open app','Open '],['💬 WhatsApp','Send WhatsApp to '],['🎨 Image','Generate an image of '],['🌤 Weather','What is the weather in '],['🧠 Remember','Remember that '],['🔁 Use Meta','Switch to Meta'],['🔁 Use ChatGPT','Switch to ChatGPT'],['🔁 Use Gemini','Switch to Gemini'],['🆕 New chat','']].forEach(([l,t])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{if(l.includes('New chat')){newChat();return}if(l==='⏰ Alarm'){openAlarm();return}if(l==='🕒 Time'){openClock();return}$('prompt').value=t;$('prompt').focus();if(!t.endsWith(' '))send()};$('quick').append(b)});
 function openSet(){const p=cfg.p;$('cMain').value=PIDS.includes(cfg.main)?cfg.main:'gemini';
  $('gKey').value=p.gemini.key;$('gModel').value=p.gemini.model;$('gBackup').value=p.gemini.backup;$('gImg').value=p.gemini.img;
@@ -1434,7 +1457,7 @@ $('pmClose').onclick=function(){$('mPerm').classList.remove('show')};
 :root[data-nv=crimson]{--cy:#ff4d6d;--ac2:#ffa21f;--bg:#0e0406;--pn:#1f0a0e;--p1:#1a070a;--p2:#140508;--p3:#0f0305;--ln:#772230;--bd:#541c25;--bd2:#37151b;--hov:#2c1115;--me:#361218;--meb:#822b3a;--on:#4e131d;--tx:#ffe0e5;--mu:#b28088;--gl:#1c080bb8;--rgb:255,77,109;--glow:0 0 14px #ff4d6d45}
 :root[data-nv=violet]{--cy:#b074ff;--ac2:#36f3ee;--bg:#09040e;--pn:#140a1f;--p1:#10071a;--p2:#0c0514;--p3:#09030f;--ln:#4a2277;--bd:#361c54;--bd2:#251537;--hov:#1e112c;--me:#231236;--meb:#542b82;--on:#2f134e;--tx:#efe0ff;--mu:#9780b2;--gl:#11081cb8;--rgb:176,116,255;--glow:0 0 14px #b074ff45}
 :root[data-nv=aurora]{--cy:#ff5fd2;--ac2:#36f3ee;--bg:#0e040b;--pn:#1f0a18;--p1:#1a0714;--p2:#140510;--p3:#0f030b;--ln:#77225d;--bd:#541c43;--bd2:#37152d;--hov:#2c1124;--me:#36122b;--meb:#822b68;--on:#4e133c;--tx:#ffe0f6;--mu:#b280a3;--gl:#1c0816b8;--rgb:255,95,210;--glow:0 0 14px #ff5fd245}
-/* NOVA 5.5 HUD layer */
+/* NOVA 6.0 HUD layer */
 body{background:radial-gradient(ellipse at 50% -5%,rgba(var(--rgb),.16),var(--bg) 62%),linear-gradient(rgba(var(--rgb),.035) 1px,transparent 1px) 0 0/100% 28px,linear-gradient(90deg,rgba(var(--rgb),.035) 1px,transparent 1px) 0 0/28px 100%,var(--bg)!important;background-attachment:fixed!important}
 header{border-bottom:1px solid var(--bd)!important;background:linear-gradient(var(--pn),transparent)!important}
 .brand{color:var(--cy)!important;font-size:21px!important;letter-spacing:.32em!important;text-shadow:0 0 14px rgba(var(--rgb),.6)!important}
