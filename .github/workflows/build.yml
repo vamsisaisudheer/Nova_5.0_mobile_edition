@@ -156,6 +156,14 @@ jobs:
               public void onNewIntent(Intent intent) {
                   super.onNewIntent(intent);
                   setIntent(intent);
+                  if (vis) {
+                      final String c2 = intent == null ? null : intent.getStringExtra("nova_cmd");
+                      final boolean q2 = intent != null && intent.getBooleanExtra("nova_quiet", false);
+                      if (c2 != null) {
+                          intent.removeExtra("nova_cmd"); intent.removeExtra("nova_wake"); intent.removeExtra("nova_quiet");
+                          js("(function f(n){if(window.__novaCmd)window.__novaCmd(" + org.json.JSONObject.quote(c2) + ",0," + q2 + ");else if(n<40)setTimeout(function(){f(n+1)},300)})(0)", 300);
+                      }
+                  }
               }
           }
           JAVAEOF
@@ -206,7 +214,8 @@ jobs:
               private TextView ovT, ovS, ovR;
               private android.widget.ScrollView ovSc;
               private android.animation.ObjectAnimator pulse;
-              private boolean holdListen = false, srIsWake = false;
+              private boolean holdListen = false, srIsWake = false, followUp = false;
+              private int followCount = 0;
               private View ovDot;
               private int busyRun = 0;
               private final boolean[] mu = new boolean[3];
@@ -351,6 +360,8 @@ jobs:
               /* ---------- step 2: popup + listen for the command (typed live) ---------- */
               private void wokeUp() {
                   busyCmd = true;
+                  followUp = false;
+                  followCount = 0;
                   tries = 0;
                   got = "";
                   cancelNote = true;
@@ -375,6 +386,11 @@ jobs:
                       public void onEndOfSpeech() { muteBeep(); }
                       public void onError(int c) {
                           if (!busyCmd) return;
+                          if (followUp && got.trim().length() < 2) {
+                              if ((c == SpeechRecognizer.ERROR_NO_MATCH || c == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) || ++tries >= 3) { cancelCmd(); return; }
+                              h.postDelayed(new Runnable() { public void run() { cmdListen(); } }, 500);
+                              return;
+                          }
                           if (got.trim().length() > 1 && (c == SpeechRecognizer.ERROR_NO_MATCH || c == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { deliver(); return; }
                           if (++tries < 6) {
                               setStatus(c == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? "Mic busy, retrying..." : c == SpeechRecognizer.ERROR_AUDIO ? "Mic in use, retrying..." : "Retrying...");
@@ -413,6 +429,7 @@ jobs:
               private void deliver() {
                   if (!busyCmd) return;
                   busyCmd = false;
+                  followUp = false;
                   h.removeCallbacks(capRun);
                   killRec();
                   String t = got.trim();
@@ -445,6 +462,8 @@ jobs:
 
               private void cancelCmd() {
                   busyCmd = false;
+                  followUp = false;
+                  followCount = 0;
                   holdListen = false;
                   h.removeCallbacks(replyCap);
                   cancelNote = true;
@@ -574,6 +593,21 @@ jobs:
               private void finishReply() {
                   holdListen = false;
                   h.removeCallbacks(replyCap);
+                  /* Hey Google style: after the answer, listen again for a follow-up. Silence closes the popup. */
+                  if (ov != null && followCount < 10) {
+                      followCount++;
+                      followUp = true;
+                      busyCmd = true;
+                      tries = 0;
+                      got = "";
+                      try { if (ovR != null) ovR.setText(""); if (ovSc != null) ovSc.setVisibility(View.GONE); if (ovT != null) ovT.setText(""); } catch (Exception e) {}
+                      setStatus("Listening... ask more or stay quiet");
+                      h.removeCallbacks(capRun);
+                      h.postDelayed(capRun, 25000);
+                      h.postDelayed(new Runnable() { public void run() { cmdListen(); } }, 1200);
+                      return;
+                  }
+                  followCount = 0;
                   hideOverlay();
                   h.postDelayed(resumeRun, 400);
               }
@@ -782,6 +816,7 @@ jobs:
           package com.nova.assistant;
 
           import android.app.Notification;
+          import android.app.NotificationManager;
           import android.app.PendingIntent;
           import android.app.RemoteInput;
           import android.content.Context;
@@ -821,6 +856,8 @@ jobs:
               private String pendingSpeech = null;
               private String ttsLang = "";
               private String lastMsgSig = "";
+              private long lastMsgTime = 0;
+              private boolean urgent = false;
 
               static SharedPreferences prefs(Context c) { return c.getSharedPreferences("nova_notif", Context.MODE_PRIVATE); }
 
@@ -875,14 +912,14 @@ jobs:
                           try { ringing = ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode() == android.media.AudioManager.MODE_RINGTONE; } catch (Exception ex) {}
                           boolean incoming = n.fullScreenIntent != null || low.contains("incoming") || low.contains("ringing") || ringing;
                           if (!incoming && p.getBoolean("annCall", false) && !announced.contains(it.key)) {
-                              final String ck = it.key, ct = title;
+                              final String ck = it.key, ct = title, cx = text;
                               int[] waits = {500, 1200, 2500};
                               for (int w = 0; w < waits.length; w++) {
                                   main.postDelayed(new Runnable() {
                                       public void run() {
                                           try {
                                               if (announced.contains(ck)) return;
-                                              if (((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode() == android.media.AudioManager.MODE_RINGTONE) { announced.add(ck); announceCall(ct); }
+                                              if (((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode() == android.media.AudioManager.MODE_RINGTONE) { announced.add(ck); announceCall(ct, cx); }
                                           } catch (Exception ignored) {}
                                       }
                                   }, waits[w]);
@@ -890,19 +927,18 @@ jobs:
                           }
                           if (incoming && p.getBoolean("annCall", false) && !announced.contains(it.key)) {
                               announced.add(it.key);
-                              String who = title.length() > 0 ? title : "unknown number";
-                              if (who.matches("[+\\d\\s-]+")) who = who.replaceAll("[^\\d+]", " ").replaceAll("(?<=\\d)", " ").trim();
-                              boolean te = p.getString("lang", "te-IN").startsWith("te");
-                              say(te ? who + " కాల్ చేస్తున్నారు" : who + " is calling", p.getString("lang", "te-IN"));
+                              announceCall(title, text);
                           }
                           return;
                       }
-                      if (p.getBoolean("annMsg", false) && Notification.CATEGORY_MESSAGE.equals(n.category) && title.length() > 0 && text.length() > 0) {
-                          String sig = it.key + "|" + text;
-                          if (!sig.equals(lastMsgSig)) {
+                      if (p.getBoolean("annMsg", false) && title.length() > 0 && shouldSpeak(sbn, n, pkg)) {
+                          String sig = pkg + "|" + title + "|" + text;
+                          long nowT = System.currentTimeMillis();
+                          if (!sig.equals(lastMsgSig) || nowT - lastMsgTime > 10000) {
                               lastMsgSig = sig;
-                              String body = text.length() > 160 ? text.substring(0, 160) : text;
-                              say(title + ": " + body, p.getString("lang", "te-IN"));
+                              lastMsgTime = nowT;
+                              urgent = false;
+                              say(shortLine(it.app, title, text, n.category), p.getString("lang", "te-IN"));
                           }
                       }
                   } catch (Exception ignored) {}
@@ -922,12 +958,75 @@ jobs:
                   } catch (Exception e) { return pkg; }
               }
 
-              private void announceCall(String title) {
+              private static final String JUNK = "(?i)^\\s*(incoming|ringing|calling|call|voice call|video call|phone|mobile|missed call|incoming call|incoming video call|incoming voice call|unknown|\u0c07\u0c28\u0c4d\u0c15\u0c2e\u0c3f\u0c02\u0c17\u0c4d \u0c15\u0c3e\u0c32\u0c4d|\u0c15\u0c3e\u0c32\u0c4d)\\s*$";
+
+              private String contactName(String number) {
+                  try {
+                      if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null;
+                      android.net.Uri u = android.net.Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number));
+                      android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME}, null, null, null);
+                      if (c != null) { try { if (c.moveToFirst()) return c.getString(0); } finally { c.close(); } }
+                  } catch (Throwable ignored) {}
+                  return null;
+              }
+
+              private void announceCall(String title, String text) {
                   SharedPreferences p = prefs(this);
-                  String who = title.length() > 0 ? title : "unknown number";
-                  if (who.matches("[+\\d\\s-]+")) who = who.replaceAll("[^\\d+]", " ").replaceAll("(?<=\\d)", " ").trim();
-                  boolean te = p.getString("lang", "te-IN").startsWith("te");
-                  say(te ? who + " \u0c15\u0c3e\u0c32\u0c4d \u0c1a\u0c47\u0c38\u0c4d\u0c24\u0c41\u0c28\u0c4d\u0c28\u0c3e\u0c30\u0c41" : who + " is calling", p.getString("lang", "te-IN"));
+                  String who = title == null ? "" : title.trim();
+                  String t2 = text == null ? "" : text.trim();
+                  who = who.replaceAll("(?i)^(incoming (voice |video )?call( from)?|call from|calling)[:\\s-]*", "").trim();
+                  if (who.length() == 0 || who.matches(JUNK)) {
+                      who = t2.replaceAll("(?i)^(incoming (voice |video )?call( from)?|call from|calling)[:\\s-]*", "").trim();
+                  }
+                  if (who.length() == 0 || who.matches(JUNK)) who = "";
+                  if (who.matches("[+\\d\\s()-]+") && who.replaceAll("\\D", "").length() >= 5) {
+                      String nm = contactName(who);
+                      if (nm != null && nm.length() > 0) who = nm;
+                      else {
+                          String digits = who.replaceAll("[^\\d]", "");
+                          if (digits.length() > 10) digits = digits.substring(digits.length() - 10);
+                          StringBuilder sb = new StringBuilder();
+                          for (int i = 0; i < digits.length(); i++) { if (i > 0) sb.append(' '); sb.append(digits.charAt(i)); }
+                          who = sb.toString();
+                      }
+                  }
+                  boolean teName = who.matches(".*[\\u0C00-\\u0C7F].*");
+                  boolean teLang = p.getString("lang", "te-IN").startsWith("te");
+                  String line;
+                  if (who.length() == 0) line = teLang ? "\u0c24\u0c46\u0c32\u0c3f\u0c2f\u0c28\u0c3f \u0c28\u0c02\u0c2c\u0c30\u0c4d \u0c28\u0c41\u0c02\u0c1a\u0c3f \u0c15\u0c3e\u0c32\u0c4d" : "Call from unknown number";
+                  else if (teName || (teLang && who.matches("[\\d ]+"))) line = who + " \u0c15\u0c3e\u0c32\u0c4d \u0c1a\u0c47\u0c38\u0c4d\u0c24\u0c41\u0c28\u0c4d\u0c28\u0c3e\u0c30\u0c41";
+                  else line = who + " is calling";
+                  urgent = true;
+                  say(line, (teName || (who.length() == 0 && teLang)) ? "te-IN" : (teLang && who.matches("[\\d ]+") ? "te-IN" : "en-IN"));
+              }
+
+              /* ---------- which notifications are spoken, and how short ---------- */
+              private boolean shouldSpeak(StatusBarNotification sbn, Notification n, String pkg) {
+                  String c = n.category == null ? "" : n.category;
+                  if (c.equals(Notification.CATEGORY_PROGRESS) || c.equals(Notification.CATEGORY_TRANSPORT) || c.equals(Notification.CATEGORY_SERVICE)
+                      || c.equals(Notification.CATEGORY_SYSTEM) || c.equals(Notification.CATEGORY_STATUS) || c.equals(Notification.CATEGORY_NAVIGATION)
+                      || c.equals(Notification.CATEGORY_STOPWATCH) || c.equals(Notification.CATEGORY_CALL)) return false;
+                  if (pkg.equals("android") || pkg.startsWith("com.android.systemui") || pkg.startsWith("com.android.providers")) return false;
+                  if ((n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return false;
+                  try {
+                      RankingMap rm = getCurrentRanking();
+                      Ranking r = new Ranking();
+                      if (rm != null && rm.getRanking(sbn.getKey(), r) && r.getImportance() < NotificationManager.IMPORTANCE_DEFAULT) return false;
+                  } catch (Throwable ignored) {}
+                  return true;
+              }
+
+              private String shortLine(String app, String title, String text, String cat) {
+                  String t = title.replaceAll("\\s*\\(\\d+ (new )?messages?\\)\\s*$", "").trim();
+                  String body = text.replaceAll("\\s+", " ").trim();
+                  if (body.length() > 70) {
+                      body = body.substring(0, 70);
+                      int sp = body.lastIndexOf(' ');
+                      if (sp > 40) body = body.substring(0, sp);
+                  }
+                  boolean chat = Notification.CATEGORY_MESSAGE.equals(cat) || Notification.CATEGORY_EMAIL.equals(cat) || Notification.CATEGORY_SOCIAL.equals(cat);
+                  if (body.length() == 0) return app + ": " + t;
+                  return chat ? t + ": " + body : app + ": " + t + ". " + body;
               }
 
               /* ---------- speaking ---------- */
@@ -965,7 +1064,7 @@ jobs:
                       Locale loc = lang.startsWith("te") ? new Locale("te", "IN") : new Locale("en", "IN");
                       int r = tts.setLanguage(loc);
                       if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.ENGLISH);
-                      tts.speak(text, TextToSpeech.QUEUE_ADD, null, "nova-notif");
+                      tts.speak(text, urgent ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, "nova-notif");
                   } catch (Exception ignored) {}
               }
 
