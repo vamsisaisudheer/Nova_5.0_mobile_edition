@@ -1,5 +1,24 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><script>try{document.documentElement.dataset.nv=localStorage.getItem('nv_hud_theme')||'nebula'}catch(e){document.documentElement.dataset.nv='nebula'}</script>
+<html lang="en"><head><meta charset="utf-8"><script id="nvProxy">
+// Paste your Worker URL between the quotes (no / at the end):
+window.NOVA_PROXY='https://shy-breeze-32f5.vamsisaisudheer.workers.dev';
+(function(){var base=window.fetch.bind(window);
+// never pass "signal" to the underlying fetch; timeouts still reject here
+function real(u,o){if(!o||!o.signal)return base(u,o);var s=o.signal,c=Object.assign({},o);delete c.signal;
+ return new Promise(function(ok,no){function ab(){no(new DOMException('Aborted','AbortError'))}
+  if(s.aborted)return ab();s.addEventListener('abort',ab,{once:true});base(u,c).then(ok,no)})}
+window.fetch=real;
+var P=window.NOVA_PROXY;if(!P)return;
+var MAP=[['https://generativelanguage.googleapis.com/','gemini'],['https://api.openai.com/v1/','openai'],['https://api.groq.com/openai/v1/','groq'],['https://integrate.api.nvidia.com/v1/','nvidia'],['https://withered-smoke-4714.vamsisaisudheer.workers.dev/v1/','nvidia'],['https://openrouter.ai/api/v1/','openrouter']];
+window.fetch=function(url,opt){var h=(opt&&opt.headers)||{},u=String(url);
+ if(h.Authorization==='Bearer proxy'||h['x-goog-api-key']==='proxy'){
+  for(var i=0;i<MAP.length;i++)if(u.indexOf(MAP[i][0])===0){
+   var code='';try{code=localStorage.getItem('nova_code')||'';if(!code){code=(prompt('NOVA code')||'').trim();localStorage.setItem('nova_code',code)}}catch(e){}
+   var nh={'X-Nova-Code':code};if(h['Content-Type'])nh['Content-Type']=h['Content-Type'];
+   return real(P+'/'+MAP[i][1]+'/'+u.slice(MAP[i][0].length),Object.assign({},opt,{headers:nh})).then(function(r){if(r.status===401)try{localStorage.removeItem('nova_code')}catch(e){}return r})}}
+ return real(url,opt)}})();
+</script>
+<script>try{document.documentElement.dataset.nv=localStorage.getItem('nv_hud_theme')||'nebula'}catch(e){document.documentElement.dataset.nv='nebula'}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03090d">
 <meta name="description" content="NOVA 6.0 - your personal AI assistant">
@@ -129,7 +148,7 @@ body.kb #nvLang{display:flex!important}
 </script>
 <div class="app">
 <div id="nvArc"><div class="nvst l">NOVA 6.0 <b id="nvBat">--</b></div><div hidden><span id="nvTmp"></span><span id="nvNet"></span><span id="nvClk"></span></div><svg id="nvArcSvg" viewBox="0 0 360 250"></svg></div>
-<header><script src="speech-shim.js"></script><button class="ib" id="bMenu" aria-label="Chats and menu">☰</button><div class="brand">NOVA<small>6.0 // READY</small></div><div class="sp"></div>
+<header><button class="ib" id="bMenu" aria-label="Chats and menu">☰</button><div class="brand">NOVA<small>6.0 // READY</small></div><div class="sp"></div>
 <button class="ib" id="bVoice" aria-label="Spoken replies">🔊</button>
 <button class="ib" id="bWake" aria-label="Hands-free conversation: tap to start or stop">🎧</button>
 <button class="ib" id="bAlarm" aria-label="Alarms">⏰</button>
@@ -274,9 +293,10 @@ function loadCfg(){
  if(c.v<3){const n=c.p.nvidia;if(!n.base||n.base==='https://integrate.api.nvidia.com/v1'||n.model==='meta/llama-3.3-70b-instruct')Object.assign(n,{model:DEF.p.nvidia.model,base:DEF.p.nvidia.base});c.v=3;store.set('nova3_cfg',c)}
  return c}
 let cfg=loadCfg();
+if(window.NOVA_PROXY)for(const id of ['gemini','openai','groq','nvidia','custom'])if(!cfg.p[id].key)cfg.p[id].key='proxy';
 const saveCfg=()=>store.set('nova3_cfg',cfg);
 const pname=id=>id==='gemini'?'Gemini':id==='openai'?'ChatGPT':id==='meta'?'Meta Llama':id==='groq'?'Groq':id==='nvidia'?'NVIDIA NIM':id==='grok'?'Grok':(cfg.p.custom.name||'Custom');
-const ready=()=>PIDS.filter(id=>cfg.p[id].key);
+const ready=()=>{if(window.NOVA_PROXY)for(const id of ['gemini','openai','groq','nvidia','custom'])if(!cfg.p[id].key)cfg.p[id].key='proxy';return PIDS.filter(id=>cfg.p[id].key)};
 const cand=()=>{const r=ready();return r.includes(cfg.main)?[cfg.main,...r.filter(x=>x!==cfg.main)]:r};
 
 let mem=store.get('nova3_mem',null);
@@ -603,7 +623,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const LM=[[/[\u0C00-\u0C7F]/,'te-IN'],[/[\u0900-\u097F]/,'hi-IN'],[/[\u0B80-\u0BFF]/,'ta-IN'],[/[\u0C80-\u0CFF]/,'kn-IN'],[/[\u0D00-\u0D7F]/,'ml-IN']];
 const detect=t=>{for(const[r,l]of LM)if(r.test(t))return l;return 'en-US'};
 const langFor=t=>cfg.lang==='auto'?(t?detect(t):navigator.language||'en-US'):cfg.lang;
-let spTok=0;
+let spTok=0,ttsHold=0,ttsDog=0;
 function stopSpeak(){spTok++;try{speechSynthesis.cancel()}catch{}speaking=false;setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()}
 function speak(text,quiet,force){
  if((!cfg.voice&&!force&&!wake&&!window.__oneShotVoice)||!('speechSynthesis'in window)){setS('idle');window.__pushReply&&window.__pushReply(text,true);return}
@@ -616,10 +636,12 @@ function speak(text,quiet,force){
  const vs=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(lang.slice(0,2).toLowerCase()));
  const rx=cfg.gender==='male'?/male|david|daniel|alex|ravi|fred|guy/i:/female|zira|samantha|karen|susan|lekha|heera|aria/i;const v=vs.find(v=>rx.test(v.name))||vs[0];
  const last=chunks.length-1;
+ speaking=true;stopRec();setS('speak');
+ clearTimeout(ttsDog);ttsDog=setTimeout(()=>{if(tok===spTok&&speaking)stopSpeak()},8000+clean.length*170); // safety if the phone never reports the end
  chunks.forEach((c,i)=>{
   const u=new SpeechSynthesisUtterance(c);u.lang=lang;u.rate=.98;u.pitch=cfg.gender==='female'?1.12:.8;if(v)u.voice=v;
   if(i===0)u.onstart=()=>{if(tok!==spTok)return;speaking=true;stopRec();setS('speak')};
-  u.onend=()=>{if(tok!==spTok||i!==last)return;window.__pushReply&&window.__pushReply('',true);window.__oneShotVoice=false;speaking=false;setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()};
+  u.onend=()=>{if(tok!==spTok||i!==last)return;window.__pushReply&&window.__pushReply('',true);window.__oneShotVoice=false;speaking=false;ttsHold=Date.now()+700;clearTimeout(ttsDog);setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()};
   u.onerror=()=>{if(tok!==spTok)return;window.__pushReply&&window.__pushReply('',true);spTok++;try{speechSynthesis.cancel()}catch{}speaking=false;setS('idle');window.nvSpeakEnd&&window.nvSpeakEnd();resume()};
   speechSynthesis.speak(u)});
 }
@@ -684,7 +706,7 @@ function finishListen(s,snd){const text=dedupeRep(s.once?mergeSeg(s.prior,s.inst
 function listen(once,lock){
  if(!SR){sys('Voice input needs Chrome on Android or desktop. Allow microphone permission.',1);wake=false;sync();return}
  if(holdMic)return;
- if(speaking){speechSynthesis.cancel();speaking=false}
+ if(once){if(speaking){speechSynthesis.cancel();speaking=false}ttsHold=0}
  stopRec();
  const s=lis={once,lock:lock||'',auto:true,prior:'',inst:'',cmd:'',woke:false,dead:false,tm:0,cap:0,born:0,last:0,got:false,miss:0};
  const arm=ms=>{clearTimeout(s.tm);s.tm=setTimeout(()=>{if(!s.dead)finishListen(s)},ms)};
@@ -692,6 +714,7 @@ function listen(once,lock){
  if(once){s.cap=setTimeout(()=>{if(!s.dead)finishListen(s)},600000)}
  const begin=()=>{
   if(s.dead||lis!==s||holdMic)return;
+  if(speaking||Date.now()<ttsHold||(!once&&ttsOn())){setTimeout(begin,300);return}
   const r=new SR();rec=r;s.born=Date.now();
   r.lang=curMicLang();
   r.interimResults=true;r.maxAlternatives=1;
@@ -2162,4 +2185,6 @@ var log=document.getElementById('log');if(log)new MutationObserver(function(list
 .app>.bar #send{display:block!important;visibility:visible!important}
 </style>
 
+<script id="nvNoKey">(function(){if(!window.NOVA_PROXY)return;['gKey','oKey','qKey','nKey','xKey'].forEach(function(id){var e=document.getElementById(id);if(!e)return;e.placeholder='Key avasaram ledu \u2714';
+var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');Object.defineProperty(e,'value',{configurable:true,get:function(){return d.get.call(e)},set:function(v){d.set.call(e,v==='proxy'?'':v)}})})})();</script>
 </body></html>
