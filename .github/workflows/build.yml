@@ -43,7 +43,7 @@ jobs:
           sed -i 's|<category android:name="android.intent.category.LAUNCHER" />|&<category android:name="android.intent.category.HOME" /><category android:name="android.intent.category.DEFAULT" />|' $M
           sed -i 's|</manifest>|<uses-permission android:name="android.permission.RECORD_AUDIO" /><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" /><uses-permission android:name="android.permission.READ_CONTACTS" /><uses-permission android:name="android.permission.CALL_PHONE" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><uses-permission android:name="android.permission.VIBRATE" /><uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" /></manifest>|' $M
           sed -i 's|</manifest>|<uses-permission android:name="android.permission.CAMERA" /><uses-feature android:name="android.hardware.camera" android:required="false" /></manifest>|' $M
-          sed -i 's|</manifest>|<uses-permission android:name="android.permission.SEND_SMS" /><uses-permission android:name="com.android.alarm.permission.SET_ALARM" /><uses-feature android:name="android.hardware.telephony" android:required="false" /><uses-feature android:name="android.hardware.camera.flash" android:required="false" /></manifest>|' $M
+          sed -i 's|</manifest>|<uses-permission android:name="android.permission.SEND_SMS" /><uses-permission android:name="android.permission.READ_PHONE_STATE" /><uses-permission android:name="android.permission.READ_CALL_LOG" /><uses-permission android:name="com.android.alarm.permission.SET_ALARM" /><uses-feature android:name="android.hardware.telephony" android:required="false" /><uses-feature android:name="android.hardware.camera.flash" android:required="false" /></manifest>|' $M
           sed -i 's|</application>|<receiver android:name=".NovaAdmin" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true"><meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" /><intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter></receiver></application>|' $M
           sed -i 's|^dependencies {|dependencies {\n    implementation "androidx.biometric:biometric:1.1.0"|' android/app/build.gradle
           grep -q "androidx.biometric" android/app/build.gradle || (echo "biometric dependency not added" && exit 1)
@@ -862,10 +862,10 @@ jobs:
               static SharedPreferences prefs(Context c) { return c.getSharedPreferences("nova_notif", Context.MODE_PRIVATE); }
 
               @Override
-              public void onListenerConnected() { inst = this; connected = true; }
+              public void onListenerConnected() { inst = this; connected = true; regPhone(); }
 
               @Override
-              public void onListenerDisconnected() { connected = false; }
+              public void onListenerDisconnected() { connected = false; unregPhone(); }
 
               @Override
               public void onNotificationPosted(StatusBarNotification sbn) {
@@ -907,28 +907,28 @@ jobs:
 
                       SharedPreferences p = prefs(this);
                       if (isCall) {
-                          String low = (text + " " + title).toLowerCase(Locale.ROOT);
-                          boolean ringing = false;
-                          try { ringing = ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode() == android.media.AudioManager.MODE_RINGTONE; } catch (Exception ex) {}
-                          boolean incoming = n.fullScreenIntent != null || low.contains("incoming") || low.contains("ringing") || ringing;
-                          if (!incoming && p.getBoolean("annCall", false) && !announced.contains(it.key)) {
-                              final String ck = it.key, ct = title, cx = text;
-                              int[] waits = {500, 1200, 2500};
-                              for (int w = 0; w < waits.length; w++) {
-                                  main.postDelayed(new Runnable() {
-                                      public void run() {
-                                          try {
-                                              if (announced.contains(ck)) return;
-                                              if (((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode() == android.media.AudioManager.MODE_RINGTONE) { announced.add(ck); announceCall(ct, cx); }
-                                          } catch (Exception ignored) {}
-                                      }
-                                  }, waits[w]);
+                          if (p.getBoolean("annCall", false)) {
+                              String low = (text + " " + title).toLowerCase(Locale.ROOT);
+                              boolean incoming = n.fullScreenIntent != null || low.contains("incoming") || low.contains("ringing") || isRinging();
+                              if (incoming) {
+                                  addCallCandidate(n, title, text);
+                                  scheduleCall();
+                              } else {
+                                  final Notification nn = n; final String t0 = title, x0 = text;
+                                  int[] waits = {500, 1200, 2500};
+                                  for (int w = 0; w < waits.length; w++) {
+                                      main.postDelayed(new Runnable() {
+                                          public void run() {
+                                              try { if (isRinging()) { addCallCandidate(nn, t0, x0); scheduleCall(); } } catch (Throwable ignored) {}
+                                          }
+                                      }, waits[w]);
+                                  }
                               }
                           }
-                          if (incoming && p.getBoolean("annCall", false) && !announced.contains(it.key)) {
-                              announced.add(it.key);
-                              announceCall(title, text);
-                          }
+                          return;
+                      }
+                      if (lowPkg.contains("truecaller") && isRinging()) {
+                          if (p.getBoolean("annCall", false)) { addCallCandidate(n, title, text); scheduleCall(); }
                           return;
                       }
                       if (p.getBoolean("annMsg", false) && title.length() > 0 && shouldSpeak(sbn, n, pkg)) {
@@ -970,34 +970,118 @@ jobs:
                   return null;
               }
 
-              private void announceCall(String title, String text) {
-                  SharedPreferences p = prefs(this);
-                  String who = title == null ? "" : title.trim();
-                  String t2 = text == null ? "" : text.trim();
-                  who = who.replaceAll("(?i)^(incoming (voice |video )?call( from)?|call from|calling)[:\\s-]*", "").trim();
-                  if (who.length() == 0 || who.matches(JUNK)) {
-                      who = t2.replaceAll("(?i)^(incoming (voice |video )?call( from)?|call from|calling)[:\\s-]*", "").trim();
-                  }
-                  if (who.length() == 0 || who.matches(JUNK)) who = "";
-                  if (who.matches("[+\\d\\s()-]+") && who.replaceAll("\\D", "").length() >= 5) {
-                      String nm = contactName(who);
-                      if (nm != null && nm.length() > 0) who = nm;
-                      else {
-                          String digits = who.replaceAll("[^\\d]", "");
-                          if (digits.length() > 10) digits = digits.substring(digits.length() - 10);
-                          StringBuilder sb = new StringBuilder();
-                          for (int i = 0; i < digits.length(); i++) { if (i > 0) sb.append(' '); sb.append(digits.charAt(i)); }
-                          who = sb.toString();
+              private String callCandName = "", callNumber = "";
+              private boolean callPending = false, callDone = false;
+              private android.content.BroadcastReceiver phoneRx = null;
+
+              private void regPhone() {
+                  try {
+                      if (phoneRx != null) return;
+                      phoneRx = new android.content.BroadcastReceiver() {
+                          public void onReceive(Context c, Intent i) {
+                              try {
+                                  String st = i.getStringExtra(android.telephony.TelephonyManager.EXTRA_STATE);
+                                  if (android.telephony.TelephonyManager.EXTRA_STATE_RINGING.equals(st)) {
+                                      String num = i.getStringExtra("incoming_number");
+                                      if (num != null && num.length() > 0) callNumber = num;
+                                      scheduleCall();
+                                  } else {
+                                      callDone = false; callPending = false; callNumber = ""; callCandName = "";
+                                  }
+                              } catch (Throwable ignored) {}
+                          }
+                      };
+                      registerReceiver(phoneRx, new android.content.IntentFilter("android.intent.action.PHONE_STATE"));
+                  } catch (Throwable ignored) { phoneRx = null; }
+              }
+
+              private void unregPhone() {
+                  try { if (phoneRx != null) unregisterReceiver(phoneRx); } catch (Throwable ignored) {}
+                  phoneRx = null;
+              }
+
+              private boolean isRinging() {
+                  try { return ((android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE)).getMode() == android.media.AudioManager.MODE_RINGTONE; } catch (Throwable t) { return false; }
+              }
+
+              private void scheduleCall() {
+                  if (callDone || callPending) return;
+                  callPending = true;
+                  main.postDelayed(new Runnable() {
+                      public void run() {
+                          callPending = false;
+                          if (callDone) return;
+                          callDone = true;
+                          try { finalizeCall(); } catch (Throwable ignored) {}
+                          main.postDelayed(new Runnable() { public void run() { callDone = false; } }, 30000);
                       }
+                  }, 1100);
+              }
+
+              private boolean looksNumber(String s) {
+                  return s != null && s.matches("[+\\d\\s()-]+") && s.replaceAll("\\D", "").length() >= 5;
+              }
+
+              private String callPart(String s) {
+                  if (s == null) return "";
+                  s = s.replaceAll("(?i)^(incoming (voice |video )?call( from)?|call from|calling)[:\\s-]*", "").trim();
+                  if (s.length() == 0 || s.matches(JUNK)) return "";
+                  if (s.matches("(?i).*(answer|decline|reject|swipe|tap to|ongoing|hang up|missed|dismiss|silence).*")) return "";
+                  if (s.length() > 40) return "";
+                  return s;
+              }
+
+              private void addCallCandidate(Notification n, String title, String text) {
+                  try {
+                      java.util.ArrayList<String> c = new java.util.ArrayList<String>();
+                      try {
+                          Object pr = n.extras.get("android.callPerson");
+                          if (android.os.Build.VERSION.SDK_INT >= 28 && pr instanceof android.app.Person) { CharSequence nm = ((android.app.Person) pr).getName(); if (nm != null) c.add(nm.toString()); }
+                      } catch (Throwable ignored) {}
+                      c.add(title);
+                      c.add(text);
+                      c.add(str(n.extras.getCharSequence(Notification.EXTRA_TITLE_BIG)));
+                      c.add(str(n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)));
+                      c.add(str(n.extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)));
+                      for (String s : c) {
+                          String v = callPart(s);
+                          if (v.length() == 0) continue;
+                          if (callCandName.length() == 0 || (looksNumber(callCandName) && !looksNumber(v))) callCandName = v;
+                      }
+                  } catch (Throwable ignored) {}
+              }
+
+              private void finalizeCall() {
+                  SharedPreferences p = prefs(this);
+                  if (!p.getBoolean("annCall", false)) return;
+                  String name = "", num = callNumber == null ? "" : callNumber;
+                  if (looksNumber(callCandName)) { if (num.length() == 0) num = callCandName; }
+                  else name = callCandName;
+                  if (num.length() > 0) {
+                      String nm = contactName(num);
+                      if (nm != null && nm.length() > 0) name = nm;
                   }
-                  boolean teName = who.matches(".*[\\u0C00-\\u0C7F].*");
+                  announceCall(name, num);
+              }
+
+              private void announceCall(String who, String num) {
+                  SharedPreferences p = prefs(this);
                   boolean teLang = p.getString("lang", "te-IN").startsWith("te");
                   String line;
-                  if (who.length() == 0) line = teLang ? "\u0c24\u0c46\u0c32\u0c3f\u0c2f\u0c28\u0c3f \u0c28\u0c02\u0c2c\u0c30\u0c4d \u0c28\u0c41\u0c02\u0c1a\u0c3f \u0c15\u0c3e\u0c32\u0c4d" : "Call from unknown number";
-                  else if (teName || (teLang && who.matches("[\\d ]+"))) line = who + " \u0c15\u0c3e\u0c32\u0c4d \u0c1a\u0c47\u0c38\u0c4d\u0c24\u0c41\u0c28\u0c4d\u0c28\u0c3e\u0c30\u0c41";
-                  else line = who + " is calling";
+                  if (who.length() > 0) {
+                      boolean teName = who.matches(".*[\\u0C00-\\u0C7F].*");
+                      line = teName ? who + " \u0c15\u0c3e\u0c32\u0c4d \u0c1a\u0c47\u0c38\u0c4d\u0c24\u0c41\u0c28\u0c4d\u0c28\u0c3e\u0c30\u0c41" : who + " is calling";
+                  } else if (num.length() > 0) {
+                      String digits = num.replaceAll("[^\\d]", "");
+                      if (digits.length() > 10) digits = digits.substring(digits.length() - 10);
+                      StringBuilder sb = new StringBuilder();
+                      for (int i = 0; i < digits.length(); i++) { if (i > 0) sb.append(' '); sb.append(digits.charAt(i)); }
+                      line = "Call from " + sb.toString();
+                  } else {
+                      line = "Call from unknown number";
+                  }
                   urgent = true;
-                  say(line, (teName || (who.length() == 0 && teLang)) ? "te-IN" : (teLang && who.matches("[\\d ]+") ? "te-IN" : "en-IN"));
+                  say(line, teLang ? "te-IN" : "en-IN");
               }
 
               /* ---------- which notifications are spoken, and how short ---------- */
@@ -1016,17 +1100,38 @@ jobs:
                   return true;
               }
 
-              private String shortLine(String app, String title, String text, String cat) {
-                  String t = title.replaceAll("\\s*\\(\\d+ (new )?messages?\\)\\s*$", "").trim();
-                  String body = text.replaceAll("\\s+", " ").trim();
-                  if (body.length() > 70) {
-                      body = body.substring(0, 70);
-                      int sp = body.lastIndexOf(' ');
-                      if (sp > 40) body = body.substring(0, sp);
+              private String clean(String s) {
+                  if (s == null) return "";
+                  s = s.replaceAll("https?://\\S+", " link ");
+                  s = s.replaceAll("[\\p{So}\\p{Cs}\\p{Sk}\\u200d\\ufe0f]", " ");
+                  s = s.replaceAll("[*_~`#|<>\\[\\]{}]", " ");
+                  return s.replaceAll("\\s+", " ").trim();
+              }
+
+              private String gist(String body, int maxWords) {
+                  body = clean(body);
+                  int cut = -1;
+                  for (int i = 0; i < body.length(); i++) {
+                      char ch = body.charAt(i);
+                      if ((ch == '.' || ch == '!' || ch == '?' || ch == '\u0964') && i > 8) { cut = i; break; }
                   }
+                  if (cut > 0) body = body.substring(0, cut);
+                  String[] w = body.split(" ");
+                  if (w.length > maxWords) {
+                      StringBuilder sb = new StringBuilder();
+                      for (int i = 0; i < maxWords; i++) { if (i > 0) sb.append(' '); sb.append(w[i]); }
+                      body = sb.toString();
+                  }
+                  return body.trim();
+              }
+
+              private String shortLine(String app, String title, String text, String cat) {
+                  String t = clean(title.replaceAll("\\s*\\(\\d+ (new )?messages?\\)\\s*$", ""));
+                  if (t.length() > 40) t = t.substring(0, 40);
+                  String body = gist(text, 12);
                   boolean chat = Notification.CATEGORY_MESSAGE.equals(cat) || Notification.CATEGORY_EMAIL.equals(cat) || Notification.CATEGORY_SOCIAL.equals(cat);
-                  if (body.length() == 0) return app + ": " + t;
-                  return chat ? t + ": " + body : app + ": " + t + ". " + body;
+                  if (body.length() == 0) return app + ". " + t;
+                  return chat ? t + ". " + body : app + ". " + t + ". " + gist(text, 8);
               }
 
               /* ---------- speaking ---------- */
@@ -1061,10 +1166,17 @@ jobs:
 
               private void speakNow(String text, String lang) {
                   try {
-                      Locale loc = lang.startsWith("te") ? new Locale("te", "IN") : new Locale("en", "IN");
+                      boolean te = false, latin = false;
+                      for (int i = 0; i < text.length(); i++) {
+                          char ch = text.charAt(i);
+                          if (ch >= 0x0C00 && ch <= 0x0C7F) te = true;
+                          else if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) latin = true;
+                      }
+                      boolean useTe = te || (!latin && lang.startsWith("te"));
+                      Locale loc = useTe ? new Locale("te", "IN") : new Locale("en", "IN");
                       int r = tts.setLanguage(loc);
                       if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.ENGLISH);
-                      tts.speak(text, urgent ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, "nova-notif");
+                      tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova-notif");
                   } catch (Exception ignored) {}
               }
 
@@ -1672,6 +1784,7 @@ jobs:
           @CapacitorPlugin(name = "Device", permissions = {
               @Permission(strings = {Manifest.permission.READ_CONTACTS}, alias = "contacts"),
               @Permission(strings = {Manifest.permission.CALL_PHONE}, alias = "call"),
+              @Permission(strings = {"android.permission.READ_PHONE_STATE", "android.permission.READ_CALL_LOG"}, alias = "phone"),
               @Permission(strings = {Manifest.permission.SEND_SMS}, alias = "sms"),
               @Permission(strings = {"android.permission.POST_NOTIFICATIONS"}, alias = "notif")
           })
@@ -1739,7 +1852,7 @@ jobs:
                           for (int i = 0; i < arr.length(); i++) {
                               String a = arr.getString(i);
                               if ("notif".equals(a) && Build.VERSION.SDK_INT < 33) continue;
-                              if ("contacts".equals(a) || "call".equals(a) || "sms".equals(a) || "notif".equals(a)) al.add(a);
+                              if ("contacts".equals(a) || "call".equals(a) || "sms".equals(a) || "notif".equals(a) || "phone".equals(a)) al.add(a);
                           }
                       }
                   } catch (Exception ignored) {}
@@ -2157,6 +2270,22 @@ jobs:
                       }
                   } catch (Exception ignored) {}
                   return null;
+              }
+
+              @PluginMethod
+              public void rotate(final PluginCall call) {
+                  final boolean on = call.getBoolean("on", true);
+                  try {
+                      final android.app.Activity act = getActivity();
+                      act.runOnUiThread(new Runnable() {
+                          public void run() {
+                              act.setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                          }
+                      });
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject(String.valueOf(e.getMessage()));
+                  }
               }
 
               @PluginMethod
