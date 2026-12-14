@@ -99,7 +99,7 @@ body.kb #nvLang{display:flex!important}
 <div id="nvGalaxy" aria-hidden="true"><canvas id="nvStars"></canvas></div>
 <script id="nvGalaxyJs">
 (function(){
- var c=document.getElementById('nvStars');if(!c)return;
+ var c=null;return;
  var ctx=c.getContext('2d'),w=0,h=0,stars=[],shoot=[],raf=0,rgb='56,242,255',dpr=Math.min(window.devicePixelRatio||1,2);
  var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  function size(){ // use the tallest height so the on-screen keyboard never reshuffles the stars
@@ -535,7 +535,11 @@ async function callOpenAI(bubble,pid){
 
 const callAI=(pid,bubble)=>pid==='gemini'?callGemini(bubble):callOpenAI(bubble,pid);
 
-function trim(){if(history.length<=40)return;let i=history.length-28;while(i<history.length&&history[i].role!=='user')i++;history=history.slice(i)}
+function trim(){
+ if(history.length>40){let i=history.length-28;while(i<history.length&&history[i].role!=='user')i++;history=history.slice(i)}
+ const log=$('log');
+ while(log.children.length>100)log.removeChild(log.firstElementChild);
+}
 // ---------- Offline chat (no internet) ----------
 async function offlineReply(t){
  const te=/[\u0C00-\u0C7F]/.test(t),q=t.toLowerCase().trim(),notes=()=>{try{return JSON.parse(store.get('nova_notes','[]'))||[]}catch{return[]}};
@@ -992,11 +996,11 @@ function snapshot(){const log=[];
    log.push({k:'m',ts:+el.dataset.t||0,w:el.querySelector('.tag').textContent,c:el.classList.contains('err')?'err':'',t,a:+el.dataset.att||0})}
   else if(el.classList.contains('chip'))log.push({k:'c',t:el.textContent.replace(/^⚙ /,'')});
   else if(el.classList.contains('lk'))log.push({k:'l',t:el.textContent.replace(/ ↗$/,''),h:el.getAttribute('href')})}
- return log}
+ return log.slice(-100)}
 const slimHist=()=>history.map(m=>m.role==='user'?{role:'user',text:m.text}:m.role==='tool'?m:{role:'assistant',text:m.text,calls:m.calls,prov:m.prov});
 function saveCur(){
  if(!curId||!history.some(m=>m.role==='user'))return;
- chats=chats.filter(c=>c.id!==curId);chats.unshift({id:curId,title:curTitle||'Chat',ts:Date.now(),h:slimHist(),log:snapshot()});chats=chats.slice(0,80);
+ chats=chats.filter(c=>c.id!==curId);chats.unshift({id:curId,title:curTitle||'Chat',ts:Date.now(),h:slimHist(),log:snapshot()});chats=chats.slice(0,30);
  while(!store.set('nova3_chats',chats)&&chats.length>1)chats.pop();
  renderChats()}
 function resetChat(){history=[];pending=[];renderTray();$('log').innerHTML='';info('');curId=null;curTitle=''}
@@ -2048,7 +2052,11 @@ function orb(){
 }
 
 function frame(now){
- var dt=Math.min(.05,(now-(last||now))/1000);last=now;t+=dt*(calm?.35:1);
+ if(document.hidden){last=0;raf=0;return}
+ if(document.body.classList.contains('kb')){last=0;raf=requestAnimationFrame(frame);return}
+ var minFrameMs=state==='idle'?80:40;
+ if(last&&now-last<minFrameMs){raf=requestAnimationFrame(frame);return}
+ var dt=Math.min(.08,(now-(last||now))/1000);last=now;t+=dt*(calm?.35:1);
  var target=S[state],k=1-Math.exp(-dt*4);
  for(var key in cur)cur[key]+=(target[key]-cur[key])*k;
  red+=((state==='error'?1:0)-red)*k;
@@ -2073,6 +2081,7 @@ function frame(now){
 }
 
 function size(){var px=Math.round(cv.clientWidth*Math.min(2,devicePixelRatio||1));if(px&&cv.width!==px)cv.width=cv.height=px}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!raf){last=0;raf=requestAnimationFrame(frame)}});
 if(window.ResizeObserver)new ResizeObserver(size).observe(cv);else addEventListener('resize',size);
 size();
 function start(){if(!raf){last=0;raf=requestAnimationFrame(frame)}}
@@ -2117,4 +2126,40 @@ var log=document.getElementById('log');if(log)new MutationObserver(function(list
 #nvLang,#nvChips,.app>.bar{flex:0 0 auto!important}
 @media (max-height:760px){#nvGrid{gap:5px!important}#nvGrid>*{min-height:0!important;height:42px!important;padding-top:3px!important;padding-bottom:3px!important}#nvGrid svg{width:18px!important;height:18px!important}#nvLang{margin-bottom:4px!important}#nvLang button{height:36px!important}}
 </style>
+
+<style id="nvMessagePanelVisibility">
+/* Keep NOVA's conversation/message panel visible without changing the Core artwork. */
+.app{min-height:100dvh}
+#nvMid{
+  display:flex!important;
+  flex:1 1 130px!important;
+  min-height:130px!important;
+  max-height:none!important;
+  overflow:hidden!important;
+}
+#nvMid #log{
+  display:flex!important;
+  flex:1 1 auto!important;
+  min-width:0!important;
+  min-height:110px!important;
+  max-height:none!important;
+  overflow-y:auto!important;
+  visibility:visible!important;
+  opacity:1!important;
+}
+.app>.bar{
+  display:flex!important;
+  flex:0 0 auto!important;
+  min-height:56px!important;
+  visibility:visible!important;
+}
+.app>.bar #prompt{
+  display:block!important;
+  visibility:visible!important;
+  opacity:1!important;
+  min-height:46px!important;
+}
+.app>.bar #send{display:block!important;visibility:visible!important}
+</style>
+
 </body></html>
