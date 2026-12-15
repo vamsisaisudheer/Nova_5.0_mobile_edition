@@ -642,6 +642,7 @@ jobs:
               private void setStatus(String t) { if (ovS != null) ovS.setText(t); }
 
               private void muteBeep() {
+                  if (android.os.SystemClock.uptimeMillis() < noMuteUntil) return; /* NOVA is speaking: never mute the music stream under its voice */
                   try {
                       AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                       for (int k = 0; k < st.length; k++) {
@@ -1451,7 +1452,8 @@ jobs:
               public void load() { cur = this; }
 
               /* NOVA is about to speak: never leave the music stream muted by the beep-muter */
-              static void unmuteNow() { try { if (cur != null) { cur.hh.removeCallbacks(cur.unmute); cur.unmute.run(); } } catch (Exception ignored) {} }
+              private static volatile long noMuteUntil = 0;
+              static void unmuteNow() { try { noMuteUntil = android.os.SystemClock.uptimeMillis() + 4500; if (cur != null) { cur.hh.removeCallbacks(cur.unmute); cur.unmute.run(); } } catch (Exception ignored) {} }
               private final boolean[] mutedByUs = new boolean[3];
               private final int[] beepStreams = {AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_MUSIC};
               private final Runnable unmute = new Runnable() {
