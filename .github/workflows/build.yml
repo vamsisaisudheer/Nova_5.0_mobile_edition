@@ -401,7 +401,8 @@ jobs:
                       public void onError(int c) {
                           if (!busyCmd) return;
                           if (followUp && got.trim().length() < 2) {
-                              if ((c == SpeechRecognizer.ERROR_NO_MATCH || c == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) || ++tries >= 3) { cancelCmd(); return; }
+                              if (c == SpeechRecognizer.ERROR_NO_MATCH || c == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { h.postDelayed(new Runnable() { public void run() { cmdListen(); } }, 300); return; }
+                    if (++tries >= 3) { cancelCmd(); return; }
                               h.postDelayed(new Runnable() { public void run() { cmdListen(); } }, 500);
                               return;
                           }
@@ -426,6 +427,13 @@ jobs:
                   Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                   i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                   i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, cmdLang());
+                  if (Build.VERSION.SDK_INT >= 33) {
+                      ArrayList<String> both = new ArrayList<String>(); both.add("te-IN"); both.add("en-IN");
+              i.putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true);
+              i.putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", both);
+              i.putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "high_precision");
+              i.putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", both);
+          }
                   i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                   i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
                   i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
@@ -448,7 +456,7 @@ jobs:
                   killRec();
                   String t = got.trim();
                   if (t.length() < 2) { giveUp("Did not catch that"); return; }
-                  if (t.toLowerCase().matches("(nova )?(stop|cancel|స్టాప్|ఆపు|ఆపేయి|ఆపేయ్|ఆగిపో)( nova| అయిపో| చెయ్యి| చేయి)?[ .!]*")) { stopAll("stop"); return; }
+                  if (t.toLowerCase().matches("(nova )?(full[ \u200c]?stop|ఫుల్[ \u200c]?స్టాప్|పుల్[ \u200c]?స్టాప్|stop|cancel|స్టాప్|ఆపు|ఆపేయి|ఆపేయ్|ఆగిపో)( nova| అయిపో| చెయ్యి| చేయి)?[ .!]*")) { stopAll("stop"); return; }
                   setLive(t);
                   boolean quiet = canOverlay() && ov != null && !locked();
                   if (quiet) {
@@ -609,16 +617,16 @@ jobs:
                   holdListen = false;
                   h.removeCallbacks(replyCap);
                   /* Hey Google style: after the answer, listen again for a follow-up. Silence closes the popup. */
-                  if (ov != null && followCount < 10) {
+                  if (ov != null && followCount < 100000) {
                       followCount++;
                       followUp = true;
                       busyCmd = true;
                       tries = 0;
                       got = "";
                       try { if (ovR != null) ovR.setText(""); if (ovSc != null) ovSc.setVisibility(View.GONE); if (ovT != null) ovT.setText(""); } catch (Exception e) {}
-                      setStatus("Listening... ask more or stay quiet");
+                      setStatus("Listening... say full stop to end");
                       h.removeCallbacks(capRun);
-                      h.postDelayed(capRun, 25000);
+                      h.postDelayed(capRun, 600000L);
                       h.postDelayed(new Runnable() { public void run() { cmdListen(); } }, 600);
                       return;
                   }
@@ -1158,7 +1166,7 @@ jobs:
                               if (tts == null) {
                                   pendingSpeech = text;
                                   ttsLang = lang;
-                                  tts = new TextToSpeech(getApplicationContext(), new TextToSpeech.OnInitListener() {
+                                  tts = NovaVoice.create(getApplicationContext(), new TextToSpeech.OnInitListener() {
                                       public void onInit(int status) {
                                           ttsReady = status == TextToSpeech.SUCCESS;
                                           if (ttsReady) {
@@ -1191,8 +1199,25 @@ jobs:
                       boolean useTe = te || (!latin && lang.startsWith("te"));
                       Locale loc = useTe ? new Locale("te", "IN") : new Locale("en", "IN");
                       int r = tts.setLanguage(loc);
-                      if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.ENGLISH);
-                      tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova-notif");
+                      if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                          int r2 = tts.setLanguage(Locale.ENGLISH);
+                          if ((r2 == TextToSpeech.LANG_MISSING_DATA || r2 == TextToSpeech.LANG_NOT_SUPPORTED) && NovaVoice.engine(getApplicationContext()) != null) {
+                              NovaVoice.forceDefault = true;
+                              try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
+                              tts = null; ttsReady = false;
+                              say(text, lang);
+                              return;
+                          }
+                      }
+                      try {
+                  android.content.SharedPreferences sp = getApplicationContext().getSharedPreferences("nova_voice", 0);
+                  String vn = sp.getString(useTe ? "voice_te" : "voice_en", "");
+                  if (vn.length() > 0) { for (android.speech.tts.Voice vv : tts.getVoices()) { if (vv.getName().equals(vn)) { tts.setVoice(vv); break; } } }
+                  float pm = sp.getFloat("pitch", 0f);
+                  if (pm > 0f) tts.setPitch(pm);
+              } catch (Exception ignored) {}
+              NovaVoice.apply(getApplicationContext(), tts, useTe ? "te" : "en", 1.0f);
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova-notif");
                   } catch (Exception ignored) {}
               }
 
@@ -1649,6 +1674,51 @@ jobs:
               }
           }
           JAVAEOF
+          cat > $D/NovaVoice.java << 'JAVAEOF'
+          package com.nova.assistant;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import android.speech.tts.TextToSpeech;
+          import android.speech.tts.Voice;
+
+          /* One place for NOVA's voice choice (engine, voice per language, pitch), used by every TextToSpeech in the app. */
+          public class NovaVoice {
+              static final String GOOGLE = "com.google.android.tts";
+              /* set when the chosen engine has no voice data, so NOVA falls back to the phone's own engine instead of going silent */
+              static volatile boolean forceDefault = false;
+
+              static SharedPreferences sp(Context c) { return c.getSharedPreferences("nova_voice", 0); }
+
+              static boolean installed(Context c, String pkg) {
+                  try { return c.getPackageManager().getApplicationInfo(pkg, 0).enabled; } catch (Exception e) { return false; }
+              }
+
+              /* null = system default engine */
+              static String engine(Context c) {
+                  if (forceDefault) return null;
+              String pref = sp(c).getString("engine", "");
+                  if (pref.equals("default")) return null;
+                  if (pref.length() > 0 && installed(c, pref)) return pref;
+                  return installed(c, GOOGLE) ? GOOGLE : null;
+              }
+
+              static TextToSpeech create(Context c, TextToSpeech.OnInitListener l) {
+                  String e = engine(c);
+                  return e == null ? new TextToSpeech(c, l) : new TextToSpeech(c, l, e);
+              }
+
+              static void apply(Context c, TextToSpeech t, String langPrefix, float pitch) {
+                  SharedPreferences p = sp(c);
+                  String vn = p.getString("voice_" + langPrefix, "");
+                  if (vn.length() > 0) {
+                      try { for (Voice v : t.getVoices()) { if (v.getName().equals(vn)) { t.setVoice(v); break; } } } catch (Exception ignored) {}
+                  }
+                  float pm = p.getFloat("pitch", 0f);
+                  t.setPitch(pm > 0f ? pm : pitch);
+              }
+          }
+          JAVAEOF
           cat > $D/TtsPlugin.java << 'JAVAEOF'
           package com.nova.assistant;
 
@@ -1660,7 +1730,11 @@ jobs:
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
+          import android.content.SharedPreferences;
+          import android.speech.tts.Voice;
+          import com.getcapacitor.JSArray;
           import java.util.ArrayList;
+          import java.util.Set;
           import java.util.Locale;
 
           @CapacitorPlugin(name = "Tts")
@@ -1673,7 +1747,7 @@ jobs:
                   if (ready) { r.run(); return; }
                   queue.add(r);
                   if (tts != null) return;
-                  tts = new TextToSpeech(getContext(), new TextToSpeech.OnInitListener() {
+                  tts = NovaVoice.create(getContext(), new TextToSpeech.OnInitListener() {
                       public void onInit(int status) {
                           if (status != TextToSpeech.SUCCESS) { queue.clear(); return; }
                           tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
@@ -1703,13 +1777,21 @@ jobs:
                   final float rate = call.getFloat("rate", 1.0f);
                   final float pitch = call.getFloat("pitch", 1.0f);
                   call.resolve();
-                  getActivity().runOnUiThread(new Runnable() {
+                  final Runnable[] go = new Runnable[1];
+                  go[0] = new Runnable() {
                       public void run() {
                           SpeechPlugin.unmuteNow();
                           ensure(new Runnable() {
                               public void run() {
                                   int r = tts.setLanguage(Locale.forLanguageTag(lang));
                                   if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                      if (NovaVoice.engine(getContext()) != null) {
+                                          NovaVoice.forceDefault = true;
+                                          try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
+                                          tts = null; ready = false; queue.clear();
+                                          getActivity().runOnUiThread(go[0]);
+                                          return;
+                                      }
                                       JSObject o = new JSObject();
                                       o.put("lang", lang);
                                       notifyListeners("ttsMissing", o);
@@ -1725,12 +1807,136 @@ jobs:
                                       return;
                                   }
                                   tts.setSpeechRate(rate);
-                                  tts.setPitch(pitch);
+                          SharedPreferences sp = getContext().getSharedPreferences("nova_voice", 0);
+                          String vn = sp.getString("voice_" + lang.split("-")[0], "");
+                          if (vn.length() > 0) { try { for (Voice vv : tts.getVoices()) { if (vv.getName().equals(vn)) { tts.setVoice(vv); break; } } } catch (Exception ignored) {} }
+                          float pm = sp.getFloat("pitch", 0f);
+                          tts.setPitch(pm > 0f ? pm : pitch);
                                   tts.speak(text, TextToSpeech.QUEUE_ADD, null, id);
                               }
                           });
                       }
+                  };
+                  getActivity().runOnUiThread(go[0]);
+              }
+
+                      @PluginMethod
+              public void getEngines(final PluginCall call) {
+                  getActivity().runOnUiThread(new Runnable() {
+                      public void run() {
+                          ensure(new Runnable() {
+                              public void run() {
+                                  JSArray arr = new JSArray();
+                                  try {
+                                      for (TextToSpeech.EngineInfo e : tts.getEngines()) {
+                                          JSObject o = new JSObject();
+                                          o.put("name", e.name);
+                                          o.put("label", e.label);
+                                          arr.put(o);
+                                      }
+                                  } catch (Exception ignored) {}
+                                  String cur = NovaVoice.engine(getContext());
+                                  JSObject r = new JSObject();
+                                  r.put("engines", arr);
+                                  r.put("current", cur == null ? "default" : cur);
+                                  call.resolve(r);
+                              }
+                          });
+                      }
                   });
+              }
+
+              @PluginMethod
+              public void setEngine(final PluginCall call) {
+                  final String nm = call.getString("name", "");
+                  NovaVoice.forceDefault = false;
+              NovaVoice.sp(getContext()).edit().putString("engine", nm).apply();
+                  getActivity().runOnUiThread(new Runnable() {
+                      public void run() {
+                          try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Exception ignored) {}
+                          tts = null; ready = false; queue.clear();
+                          call.resolve();
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void openStore(PluginCall call) {
+                  try {
+                      Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.google.android.tts"));
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      getContext().startActivity(i);
+                  } catch (Exception e) {
+                      try {
+                          Intent i2 = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.tts"));
+                          i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          getContext().startActivity(i2);
+                      } catch (Exception ignored) {}
+                  }
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void openSettings(PluginCall call) {
+                  try {
+                      Intent i = new Intent("com.android.settings.TTS_SETTINGS");
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      getContext().startActivity(i);
+                  } catch (Exception e) {
+                      try {
+                          Intent i2 = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+                          i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          getContext().startActivity(i2);
+                      } catch (Exception ignored) {}
+                  }
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void getVoices(final PluginCall call) {
+                  final String lg = call.getString("lang", "en");
+                  getActivity().runOnUiThread(new Runnable() {
+                      public void run() {
+                          ensure(new Runnable() {
+                              public void run() {
+                                  JSArray arr = new JSArray();
+                                  try {
+                                      Set<Voice> vs = tts.getVoices();
+                                      if (vs != null) for (Voice v : vs) {
+                                          if (!v.getLocale().getLanguage().equalsIgnoreCase(lg)) continue;
+                                          JSObject o = new JSObject();
+                                          o.put("name", v.getName());
+                                          o.put("locale", v.getLocale().toLanguageTag());
+                                o.put("installed", v.getFeatures() == null || !v.getFeatures().contains("notInstalled"));
+                                          o.put("local", !v.isNetworkConnectionRequired());
+                                          arr.put(o);
+                                      }
+                                  } catch (Exception ignored) {}
+                                  SharedPreferences sp = getContext().getSharedPreferences("nova_voice", 0);
+                                  JSObject r = new JSObject();
+                                  r.put("voices", arr);
+                                  r.put("selected", sp.getString("voice_" + lg, ""));
+                                  r.put("pitch", (double) sp.getFloat("pitch", 0f));
+                                  call.resolve(r);
+                              }
+                          });
+                      }
+                  });
+              }
+
+              @PluginMethod
+              public void setVoice(PluginCall call) {
+                  String lg = call.getString("lang", "en");
+                  String nm = call.getString("name", "");
+                  getContext().getSharedPreferences("nova_voice", 0).edit().putString("voice_" + lg, nm).apply();
+                  call.resolve();
+              }
+
+              @PluginMethod
+              public void setPitch(PluginCall call) {
+                  float p = call.getFloat("pitch", 0f);
+                  getContext().getSharedPreferences("nova_voice", 0).edit().putFloat("pitch", p).apply();
+                  call.resolve();
               }
 
               @PluginMethod
