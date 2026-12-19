@@ -3464,6 +3464,20 @@ jobs:
           os.makedirs(R + '/values', exist_ok=True)
           open(R + '/values/nova_colors.xml', 'w').write('<?xml version="1.0" encoding="utf-8"?><resources><color name="nova_icon_bg">#000000</color></resources>')
           PYEOF
+          # Explicitly bind the generated NOVA launcher assets in the Android manifest.
+          M=android/app/src/main/AndroidManifest.xml
+          if grep -q 'android:icon="' "$M"; then
+            sed -i 's|android:icon="[^"]*"|android:icon="@mipmap/ic_launcher"|' "$M"
+          else
+            sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' "$M"
+          fi
+          if grep -q 'android:roundIcon="' "$M"; then
+            sed -i 's|android:roundIcon="[^"]*"|android:roundIcon="@mipmap/ic_launcher_round"|' "$M"
+          else
+            sed -i 's|<application|<application android:roundIcon="@mipmap/ic_launcher_round"|' "$M"
+          fi
+          grep -q 'android:icon="@mipmap/ic_launcher"' "$M" || (echo "NOVA launcher icon reference missing" && exit 1)
+          grep -q 'android:roundIcon="@mipmap/ic_launcher_round"' "$M" || (echo "NOVA round launcher icon reference missing" && exit 1)
       - run: npx cap sync android
       - name: Same signing key and higher version for every build
         run: |
