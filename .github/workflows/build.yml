@@ -34,6 +34,8 @@ jobs:
           sed -i 's|</body>|<script src="device.js"></script></body>|I' www/index.html
           grep -q "device.js" www/index.html || (echo "device.js not injected" && exit 1)
           sed -i 's|</body>|<script src="nova7.js"></script></body>|I' www/index.html
+          sed -i 's|</body>|<script src="nova7-automation.js"></script></body>|I' www/index.html
+          grep -q "nova7-automation.js" www/index.html || (echo "nova7-automation.js not injected" && exit 1)
           grep -q "nova7.js" www/index.html || (echo "nova7.js not injected" && exit 1)
           sed -i 's|<head[^>]*>|&<script src="speech-shim.js"></script>|I' www/index.html
           grep -q "speech-shim.js" www/index.html || (echo "index.html has no head tag" && exit 1)
