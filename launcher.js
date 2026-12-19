@@ -998,7 +998,6 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
-
 /* ---------- NOVA HUD native bridge ----------
    Real device data and hardware actions for the HUD in index.html.
    Every plugin call is guarded, so a missing plugin never throws. */
