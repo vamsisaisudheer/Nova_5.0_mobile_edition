@@ -28,6 +28,8 @@ jobs:
           cp device.js www/device.js
           test -f nova7.js || (echo "nova7.js is missing from the repo root" && exit 1)
           cp nova7.js www/nova7.js
+          test -f nova7-automation.js || (echo "nova7-automation.js is missing from the repo root" && exit 1)
+          cp nova7-automation.js www/nova7-automation.js
           cp themes.json www/themes.json 2>/dev/null || true
           grep -qi "</body>" www/index.html || (echo "index.html has no closing body tag" && exit 1)
           sed -i 's|</body>|<script src="launcher.js"></script></body>|I' www/index.html
