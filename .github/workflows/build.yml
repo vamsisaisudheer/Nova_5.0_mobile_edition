@@ -58,6 +58,9 @@ jobs:
           grep -q "Safe Guide blocked an action" nova7.js || (echo "Safe Guide hard block missing" && exit 1)
           grep -q "lastActionScreen" nova7.js || (echo "repeat-action guard missing" && exit 1)
           grep -q "nova8-orchestrator.js" www/index.html || (echo "NOVA 8 orchestrator injection missing" && exit 1)
+          grep -Fq 'function hasTelugu(s) { return /[\u0C00-\u0C7F]/' nova7.js || (echo "Telugu script detection regex is incorrect" && exit 1)
+          grep -Fq 'window.__novaExternalHandoffPaused' www/index.html || (echo "external app microphone handoff guard missing" && exit 1)
+          grep -Fq 'play_spotify' www/index.html || (echo "Spotify action tool missing" && exit 1)
           printf '%s\n' "self.addEventListener('install',function(){self.skipWaiting()});" "self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.map(function(c){return caches.delete(c)}))}).then(function(){return self.registration.unregister()}))});" > www/sw.js
           sed -i 's|"webDir": "docs"|"webDir": "www"|' capacitor.config.json
       - run: npm install
