@@ -380,6 +380,13 @@ function launchIntent(url,hint){
  setTimeout(()=>{removeEventListener('blur',on);document.removeEventListener('visibilitychange',on);
   if(!left){const m='Could not open that screen from this browser. Open it manually'+(hint?' and set '+hint:'')+'. Tip: use NOVA in Chrome (not inside another app) for this button.';info(m);const a=$('alInfo');if(a&&$('mAlarm').classList.contains('show'))a.textContent=m;const k=$('ckInfo');if(k&&$('mClock')&&$('mClock').classList.contains('show'))k.textContent=m;toast('Your browser blocked the Clock shortcut. Use NOVA timer/alarm instead.')}},1800);
  return true}
+// Expose a narrow bridge for NOVA 8.0's deterministic Normal Mode app launcher.
+window.__novaAppKey = appKey;
+window.__novaAppLaunch = function(key){
+ const entry=APPS[String(key||'').toLowerCase()];
+ if(!entry)return false;
+ return launchIntent(appLink(entry[0],entry[1]),'open '+key);
+};
 function toClock(t,label){const d=new Date(t);return launchIntent(clockUrl(d.getHours(),d.getMinutes(),label),tfmt(d))}
 const notifSupported=()=>'Notification'in window;
 function toast(msg){try{const t=document.createElement('div');t.setAttribute('role','status');
