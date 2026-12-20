@@ -21,7 +21,7 @@ window.fetch=function(url,opt){var h=(opt&&opt.headers)||{},u=String(url);
 <script>try{document.documentElement.dataset.nv=localStorage.getItem('nv_hud_theme')||'nebula'}catch(e){document.documentElement.dataset.nv='nebula'}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03090d">
-<meta name="description" content="NOVA 7.0 - your personal AI assistant">
+<meta name="description" content="NOVA 8.0 - your personal AI assistant">
 <meta name="application-name" content="NOVA">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,7 +30,7 @@ window.fetch=function(url,opt){var h=(opt&&opt.headers)||{},u=String(url);
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>NOVA 7.0</title>
+<title>NOVA 8.0</title>
 <style>
 :root{--bg:#03090d;--pn:#071a21;--ln:#12707c;--cy:#36f3ee;--tx:#d9ffff;--mu:#6fa7af;--rd:#ff526b;--gr:#55ffb0;--am:#f5d76e}
 *{box-sizing:border-box}html,body{height:100%}
@@ -147,7 +147,7 @@ body.kb #nvLang{display:flex!important}
 })();
 </script>
 <div class="app">
-<div id="nvArc"><div class="nvst l">NOVA 7.0 <b id="nvBat">--</b></div><div hidden><span id="nvTmp"></span><span id="nvNet"></span><span id="nvClk"></span></div><svg id="nvArcSvg" viewBox="0 0 360 250"></svg></div>
+<div id="nvArc"><div class="nvst l">NOVA 8.0 <b id="nvBat">--</b></div><div hidden><span id="nvTmp"></span><span id="nvNet"></span><span id="nvClk"></span></div><svg id="nvArcSvg" viewBox="0 0 360 250"></svg></div>
 <header><button class="ib" id="bMenu" aria-label="Chats and menu">☰</button><div class="brand">NOVA<small>7.0 // READY</small></div><div class="sp"></div>
 <button class="ib" id="bVoice" aria-label="Spoken replies">🔊</button>
 <button class="ib" id="bWake" aria-label="Hands-free conversation: tap to start or stop">🎧</button>
@@ -601,7 +601,7 @@ async function offlineReply(t){
  if(/^[\d\s+\-*/().%]+$/.test(ex)&&/\d\s*[+\-*/%]\s*\d/.test(ex)){try{const v=Function('"use strict";return('+ex+')')();if(isFinite(v))return ex.replace(/\s+/g,' ')+' = '+(+v.toFixed(6))}catch{}}
  if(/^(hi|hello|hey|namaste|hii+|\u0c39\u0c32\u0c4b|\u0c28\u0c2e\u0c38\u0c4d\u0c24\u0c47)\b/.test(q)||/\u0c28\u0c2e\u0c38\u0c4d\u0c24\u0c47|\u0c39\u0c32\u0c4b/.test(q))return te?'నమస్తే బాస్! ఇంటర్నెట్ లేదు, కానీ ఆఫ్‌లైన్‌లో నేను ఉన్నాను.':'Hello boss! I am offline right now, but I am here.';
  if(/how are you|\u0c0e\u0c32\u0c3e \u0c09\u0c28\u0c4d\u0c28\u0c3e\u0c35\u0c41/.test(q))return te?'నేను బాగున్నాను బాస్.':'I am running fine, boss, even without internet.';
- if(/who are you|your name|\u0c28\u0c40 \u0c2a\u0c47\u0c30\u0c41/.test(q))return 'I am NOVA 7.0, your personal assistant. Offline I can do phone commands, time, date, battery, maths and notes.';
+ if(/who are you|your name|\u0c28\u0c40 \u0c2a\u0c47\u0c30\u0c41/.test(q))return 'I am NOVA 8.0, your personal assistant. Offline I can do phone commands, time, date, battery, maths and notes.';
  if(/thank|\u0c27\u0c28\u0c4d\u0c2f\u0c35\u0c3e\u0c26/.test(q))return te?'సంతోషం బాస్!':'Anytime, boss!';
  if(/good (morning|night|evening|afternoon)/.test(q))return 'Good '+q.match(/morning|night|evening|afternoon/)[0]+', boss!';
  if(/\bjoke\b/.test(q)){const J=['Why do programmers prefer dark mode? Because light attracts bugs.','I told my phone I needed space. It opened the gallery full of screenshots.','There are 10 kinds of people: those who understand binary and those who do not.'];return J[Math.floor(Math.random()*J.length)]}
@@ -930,7 +930,7 @@ function autoGrow(){const p=$('prompt');p.style.height='auto';p.style.height=Mat
 $('prompt').addEventListener('input',autoGrow);
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 $('send').onclick=()=>send();
-function welcome(){const _h=new Date().getHours(),_g=(_h>=5&&_h<12?'Good morning':_h>=12&&_h<17?'Good afternoon':_h>=17&&_h<21?'Good evening':'Good night')+', Boss. ';addMsg2(_g+(ready().length?'NOVA 7.0 online with '+ready().map(pname).join(', ')+'. Type, tap the mic, or tap 🎧 for hands-free talking.':'NOVA 7.0 online. Open ☰ → Settings and paste a key for Gemini, ChatGPT, Meta Llama or another AI to begin.'))}
+function welcome(){const _h=new Date().getHours(),_g=(_h>=5&&_h<12?'Good morning':_h>=12&&_h<17?'Good afternoon':_h>=17&&_h<21?'Good evening':'Good night')+', Boss. ';addMsg2(_g+(ready().length?'NOVA 8.0 online with '+ready().map(pname).join(', ')+'. Type, tap the mic, or tap 🎧 for hands-free talking.':'NOVA 8.0 online. Open ☰ → Settings and paste a key for Gemini, ChatGPT, Meta Llama or another AI to begin.'))}
 [['📅 Today’s plan','What is my plan for today?'],['🕒 Time','What time is it?'],['⏰ Remind','Remind me to '],['⏰ Alarm','Set an alarm for '],['🖼 Image · ChatGPT','ChatGPT: generate image of '],['📄 PDF · Gemini','Gemini: make PDF about '],['🎵 Play','Play '],['📞 Call','Call '],['📱 Open app','Open '],['💬 WhatsApp','Send WhatsApp to '],['🎨 Image','Generate an image of '],['🌤 Weather','What is the weather in '],['🧠 Remember','Remember that '],['🔁 Use Meta','Switch to Meta'],['🔁 Use ChatGPT','Switch to ChatGPT'],['🔁 Use Gemini','Switch to Gemini'],['🆕 New chat','']].forEach(([l,t])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{if(l.includes('New chat')){newChat();return}if(l==='⏰ Alarm'){openAlarm();return}if(l==='🕒 Time'){openClock();return}$('prompt').value=t;$('prompt').focus();if(!t.endsWith(' '))send()};$('quick').append(b)});
 function openSet(){const p=cfg.p;$('cMain').value=PIDS.includes(cfg.main)?cfg.main:'gemini';
  $('gKey').value=p.gemini.key;$('gModel').value=p.gemini.model;$('gBackup').value=p.gemini.backup;$('gImg').value=p.gemini.img;
@@ -1543,7 +1543,7 @@ $('pmClose').onclick=function(){$('mPerm').classList.remove('show')};
 :root[data-nv=crimson]{--cy:#ff4d6d;--ac2:#ffa21f;--bg:#0e0406;--pn:#1f0a0e;--p1:#1a070a;--p2:#140508;--p3:#0f0305;--ln:#772230;--bd:#541c25;--bd2:#37151b;--hov:#2c1115;--me:#361218;--meb:#822b3a;--on:#4e131d;--tx:#ffe0e5;--mu:#b28088;--gl:#1c080bb8;--rgb:255,77,109;--glow:0 0 14px #ff4d6d45}
 :root[data-nv=violet]{--cy:#b074ff;--ac2:#36f3ee;--bg:#09040e;--pn:#140a1f;--p1:#10071a;--p2:#0c0514;--p3:#09030f;--ln:#4a2277;--bd:#361c54;--bd2:#251537;--hov:#1e112c;--me:#231236;--meb:#542b82;--on:#2f134e;--tx:#efe0ff;--mu:#9780b2;--gl:#11081cb8;--rgb:176,116,255;--glow:0 0 14px #b074ff45}
 :root[data-nv=aurora]{--cy:#ff5fd2;--ac2:#36f3ee;--bg:#0e040b;--pn:#1f0a18;--p1:#1a0714;--p2:#140510;--p3:#0f030b;--ln:#77225d;--bd:#541c43;--bd2:#37152d;--hov:#2c1124;--me:#36122b;--meb:#822b68;--on:#4e133c;--tx:#ffe0f6;--mu:#b280a3;--gl:#1c0816b8;--rgb:255,95,210;--glow:0 0 14px #ff5fd245}
-/* NOVA 7.0 HUD layer */
+/* NOVA 8.0 HUD layer */
 body{background:radial-gradient(ellipse at 50% -5%,rgba(var(--rgb),.16),var(--bg) 62%),var(--bg)!important;background-attachment:fixed!important}
 header{border-bottom:1px solid var(--bd)!important;background:linear-gradient(var(--pn),transparent)!important}
 .brand{color:var(--cy)!important;font-size:21px!important;letter-spacing:.32em!important;text-shadow:0 0 14px rgba(var(--rgb),.6)!important}
@@ -1802,7 +1802,7 @@ body.kb #nvMid{min-height:0}
 .modal,.drawer,#scrim{z-index:9}
 </style>
 <style id="nvJarvis">
-/* NOVA 7.0 Jarvis skin: look only. Every id, handler and feature is untouched. */
+/* NOVA 8.0 Jarvis skin: look only. Every id, handler and feature is untouched. */
 :root{--jv:#ffa53a;--jvr:255,165,58}
 body{background:radial-gradient(ellipse 90% 50% at 50% 14%,rgba(var(--rgb),.20),transparent 70%),var(--bg)}
 /* arc */
