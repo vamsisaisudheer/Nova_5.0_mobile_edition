@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - nova7-deploy-test
+      - nova8-restore-before-popup
 
 permissions:
   contents: write
