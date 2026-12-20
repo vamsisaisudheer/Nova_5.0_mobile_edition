@@ -610,6 +610,23 @@ async function offlineReply(t){
 async function send(raw){
  let text=(raw??$('prompt').value).trim();if(!text&&pending.length)text='Read the attachment and tell me what it says, then help me with it.';if(!text||busy)return;
  {const nt=text.toLowerCase().replace(/\s+/g,' ');if(nt===lastSendNorm&&Date.now()-lastSendAt<4000)return;lastSendNorm=nt;lastSendAt=Date.now()}
+ // Explicit hand-off to the Android screen agent. The "agent" prefix keeps
+ // ordinary questions and chat from accidentally triggering phone actions.
+ const agentMatch=text.match(/^(?:(?:hey|hi|okay|ok|hello)\\s+)?(?:nova|నోవా|नोवा)?\\s*(?:agent|ఏజెంట్)\\s*(?:(?:task|mode|పని)\\s*)?[:,\\-]?\\s*(.+)$/iu);
+ if(agentMatch&&agentMatch[1]&&agentMatch[1].trim()){
+  const goal=agentMatch[1].trim();
+  $('prompt').value='';autoGrow();stopRec();addMsg(text,'YOU');
+  if(!curId){curId=newId();curTitle=('Agent: '+goal).slice(0,48)}
+  const note='NOVA Agent started: '+goal;
+  history.push({role:'user',text},{role:'assistant',text:note});addMsg(note,'NOVA · AGENT');saveCur();
+  if(!window.NovaAgent||typeof window.NovaAgent.run!=='function'){
+   const err='NOVA Agent is not ready. Please reopen NOVA and try again.';
+   addMsg(err,'NOVA',true);history.push({role:'assistant',text:err});saveCur();speak(err);return;
+  }
+  try{await window.NovaAgent.run(goal,'act');}
+  catch(e){const err='Agent could not start: '+(e&&e.message||String(e));addMsg(err,'NOVA',true);history.push({role:'assistant',text:err});saveCur();speak(err);}
+  return;
+ }
  if(!pending.length&&!busy){const ex=parseExternal(text);if(ex){$('prompt').value='';autoGrow();addMsg(text,'YOU');if(!curId){curId=newId();curTitle=text.slice(0,48)}
   history.push({role:'user',text},{role:'assistant',text:'(Opened '+(ex.eng==='gemini'?'Gemini':'ChatGPT')+' with the prompt.)'});openExternal(ex.eng,ex.prompt);saveCur();return}}
  if(!pending.length&&!busy&&ENGTEST.test(text)&&ready().length){$('prompt').value='';autoGrow();addMsg(text,'YOU');const tb=sys('Testing engines…');testEngines(t=>{tb.textContent=t});return}
