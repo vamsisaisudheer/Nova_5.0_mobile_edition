@@ -1,7 +1,7 @@
 {
-  "name": "NOVA 5.4",
+  "name": "NOVA 8.0",
   "short_name": "NOVA",
-  "description": "NOVA - your personal AI assistant",
+  "description": "NOVA 8.0 - your personal AI master agent",
   "id": "./",
   "start_url": "./",
   "scope": "./",
