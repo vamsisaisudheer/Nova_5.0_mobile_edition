@@ -422,6 +422,22 @@ function ring(title,body,label){
 function stopRing(){if(!ringT&&!$('mRing').classList.contains('show'))return;clearInterval(ringT);ringT=0;$('mRing').classList.remove('show');holdMic=0;resume()}
 $('rgStop').onclick=()=>stopRing();
 $('rgSnooze').onclick=()=>{if(ringInfo){const t=Date.now()+300000;events.push({id:Date.now()+Math.random(),title:ringInfo.label,start:t,lead:0,at:t,fired:false});saveEv();toast('Snoozed for 5 minutes.')}stopRing()};
+// Explicit music routing: respect the app named by the user and pause hands-free listening while switching apps.
+window.__novaPlayMusic=function(provider,query){
+ provider=String(provider||'').toLowerCase();query=String(query||'').trim()||'popular songs';
+ if(provider!=='youtube'&&provider!=='spotify')return false;
+ try{wake=false;cfg.wake=false;armed=false;saveCfg();stopRec();sync();}catch(e){}
+ var url,pkg,web;
+ if(provider==='youtube'){
+  web='https://www.youtube.com/results?search_query='+encodeURIComponent(query);
+  url=isAnd?'intent://www.youtube.com/results?search_query='+encodeURIComponent(query)+'#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url='+encodeURIComponent(web)+';end':web;
+ }else{
+  web='https://open.spotify.com/search/'+encodeURIComponent(query);
+  url=isAnd?'intent://search/'+encodeURIComponent(query)+'#Intent;scheme=spotify;package=com.spotify.music;S.browser_fallback_url='+encodeURIComponent(web)+';end':web;
+ }
+ addLink('Open '+(provider==='youtube'?'YouTube':'Spotify')+' results for “'+query+'”',url,true);
+ return true;
+};
 const impl={
  open_url:({url})=>{if(!/^https?:\/\//i.test(url))url='https://'+url;addLink('Open '+url.replace(/^https?:\/\//,'').slice(0,30),url);return{ok:true}},
  play_youtube:({query})=>{addLink('Play “'+query+'” on YouTube',appLink('www.youtube.com/results?search_query='+encodeURIComponent(query),'com.google.android.youtube'));return{ok:true,note:'A button is shown; the user taps it, then taps a video.'}},
