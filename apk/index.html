@@ -323,6 +323,7 @@ const T=(name,description,props={},req=[])=>({name,description,props,req});
 const TL=[
 T('open_url','Open a website or web app (Gmail, Maps, YouTube, any URL).',{url:S},['url']),
 T('play_youtube','Find a song or video on YouTube.',{query:S},['query']),
+T('play_spotify','Find a song on Spotify.',{query:S},['query']),
 T('web_search','Open a web search for a query.',{query:S},['query']),
 T('get_weather','Get current weather for a city.',{city:S},['city']),
 T('set_timer','Start a countdown timer or reminder that alerts the user.',{seconds:N,label:S},['seconds']),
@@ -422,12 +423,17 @@ function ring(title,body,label){
 function stopRing(){if(!ringT&&!$('mRing').classList.contains('show'))return;clearInterval(ringT);ringT=0;$('mRing').classList.remove('show');holdMic=0;resume()}
 $('rgStop').onclick=()=>stopRing();
 $('rgSnooze').onclick=()=>{if(ringInfo){const t=Date.now()+300000;events.push({id:Date.now()+Math.random(),title:ringInfo.label,start:t,lead:0,at:t,fired:false});saveEv();toast('Snoozed for 5 minutes.')}stopRing()};
-// Explicit music routing: respect the app named by the user and pause hands-free listening while switching apps.
+// Explicit music routing: open only the provider requested and suppress automatic microphone restart on return.
+window.__novaExternalHandoffPaused=window.__novaExternalHandoffPaused||false;
+try{if(localStorage.getItem('nova_external_handoff_paused')==='1')window.__novaExternalHandoffPaused=true}catch(e){}
 window.__novaPlayMusic=function(provider,query){
  provider=String(provider||'').toLowerCase();query=String(query||'').trim()||'popular songs';
  if(provider!=='youtube'&&provider!=='spotify')return false;
- try{wake=false;cfg.wake=false;armed=false;saveCfg();stopRec();sync();}catch(e){}
- var url,pkg,web;
+ window.__novaExternalHandoffPaused=true;
+ try{localStorage.setItem('nova_external_handoff_paused','1')}catch(e){}
+ try{wake=false;cfg.wake=false;armed=false;saveCfg();stopRec();sync()}catch(e){}
+ try{wakeP().stop().catch(function(){})}catch(e){}
+ var url,web;
  if(provider==='youtube'){
   web='https://www.youtube.com/results?search_query='+encodeURIComponent(query);
   url=isAnd?'intent://www.youtube.com/results?search_query='+encodeURIComponent(query)+'#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url='+encodeURIComponent(web)+';end':web;
@@ -435,12 +441,14 @@ window.__novaPlayMusic=function(provider,query){
   web='https://open.spotify.com/search/'+encodeURIComponent(query);
   url=isAnd?'intent://search/'+encodeURIComponent(query)+'#Intent;scheme=spotify;package=com.spotify.music;S.browser_fallback_url='+encodeURIComponent(web)+';end':web;
  }
- addLink('Open '+(provider==='youtube'?'YouTube':'Spotify')+' results for “'+query+'”',url,true);
+ addLink('Open '+(provider==='youtube'?'YouTube':'Spotify')+' results for “'+query+'”',url,false);
+ if(isAnd)launchIntent(url,provider);else addLink('Open in browser',web,true);
  return true;
 };
 const impl={
  open_url:({url})=>{if(!/^https?:\/\//i.test(url))url='https://'+url;addLink('Open '+url.replace(/^https?:\/\//,'').slice(0,30),url);return{ok:true}},
- play_youtube:({query})=>{addLink('Play “'+query+'” on YouTube',appLink('www.youtube.com/results?search_query='+encodeURIComponent(query),'com.google.android.youtube'));return{ok:true,note:'A button is shown; the user taps it, then taps a video.'}},
+ play_youtube:({query})=>{window.__novaPlayMusic('youtube',query);return{ok:true,note:'Opened YouTube search results. Choose a result to start playback.'}},
+ play_spotify:({query})=>{window.__novaPlayMusic('spotify',query);return{ok:true,note:'Opened Spotify search results. Choose a result to start playback.'}},
  web_search:({query})=>{addLink('Search: '+query,'https://duckduckgo.com/?q='+encodeURIComponent(query));return{ok:true}},
  get_weather:async({city})=>{const g=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(city))).json();const p=g.results?.[0];if(!p)return{error:'City not found'};const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m`)).json(),c=d.current;return{place:p.name+', '+p.country,temp_c:c.temperature_2m,feels_c:c.apparent_temperature,humidity:c.relative_humidity_2m,wind_kmh:c.wind_speed_10m,sky:WX[c.weather_code]||'code '+c.weather_code}},
  set_timer:({seconds,label})=>{seconds=Math.max(1,Math.min(86400,Number(seconds)||60));if('Notification'in window&&Notification.permission==='default')Notification.requestPermission();setTimeout(()=>{ring('Timer',(label||'Timer')+' is done.',label||'Timer')},seconds*1000);if(isAnd)addLink('⏱ Also set in Clock app',timerUrl(seconds,label),false);return{ok:true,seconds}},
@@ -834,7 +842,7 @@ function listen(once,lock){
  begin();
 }
 function sync(){$('bWake').classList.toggle('on',wake);$('bVoice').textContent=cfg.voice?'🔊':'🔇';$('bVoice').classList.toggle('off',!cfg.voice);info(wake?'🎧 Hands-free is on. Just speak; NOVA listens, replies, then listens again.':'')}
-$('bWake').onclick=()=>{wake=!wake;armed=false;cfg.wake=wake;saveCfg();sync();
+$('bWake').onclick=()=>{window.__novaExternalHandoffPaused=false;try{localStorage.removeItem('nova_external_handoff_paused')}catch(e){}wake=!wake;armed=false;cfg.wake=wake;saveCfg();sync();
  if(wake){window.__mlang=(cfg.micLang&&cfg.micLang!=='auto')?cfg.micLang:'te-IN';try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume?.()}catch{}
   try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch{}  // unlock speech on this tap so replies can be heard later
   if(!busy&&!speaking)listen(false)}
@@ -844,9 +852,9 @@ function applyBg(ask){try{const C=window.Capacitor;if(!C||!C.isNativePlatform||!
  const l=(cfg.micLang&&cfg.micLang!=='auto')?cfg.micLang:'te-IN';
  P.start({lang:l}).catch(()=>{try{toast('Hey NOVA: allow the microphone for NOVA first, then turn it On again')}catch{}});
  P.overlayStatus().then(r=>{if(r&&!r.granted&&(ask||!localStorage.getItem('nova_ov_asked'))){localStorage.setItem('nova_ov_asked','1');if(confirm('The Hey NOVA popup (like Hey Google) needs "Display over other apps". Open that setting now?'))P.requestOverlay().catch(()=>{})}else if(r&&!r.granted){try{toast('Hey NOVA popup is OFF. Allow “Display over other apps” for NOVA in phone Settings.')}catch{}}}).catch(()=>{})}catch{}}
-window.__novaWake=()=>{wake=true;cfg.wake=true;saveCfg();window.__awake=Date.now();sync();try{beep()}catch{}if(!busy&&!speaking)listen(false)};
+window.__novaWake=()=>{window.__novaExternalHandoffPaused=false;try{localStorage.removeItem('nova_external_handoff_paused')}catch(e){}wake=true;cfg.wake=true;saveCfg();window.__awake=Date.now();sync();try{beep()}catch{}if(!busy&&!speaking)listen(false)};
 // Launcher / app re-open: if the headset button (🎧) was on last time, switch it on again and start listening.
-window.__novaResume=()=>{if(window.__quiet)return;cfg.wake=false;if(!cfg.bg)return;if(!wake){wake=true;sync()}window.__awake=window.__awake||Date.now();if(!rec&&!busy&&!speaking&&!holdMic)listen(false)};
+window.__novaResume=()=>{if(window.__quiet||window.__novaExternalHandoffPaused)return;cfg.wake=false;if(!cfg.bg)return;if(!wake){wake=true;sync()}window.__awake=window.__awake||Date.now();if(!rec&&!busy&&!speaking&&!holdMic)listen(false)};
 const wakeP=()=>{const C=window.Capacitor;return (C.Plugins&&C.Plugins.Wake)||C.registerPlugin('Wake')};
 window.__pushReply=(t,d)=>{if(!window.__quiet)return;try{wakeP().reply({text:String(t||'').slice(0,1200),done:!!d}).catch(()=>{})}catch{}};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){window.__quiet=false;if(wake&&!busy&&!speaking)try{resume()}catch{}}else{try{stopRec()}catch{}}});
