@@ -325,10 +325,23 @@
   }
 
   function stopTask(msgOnly) {
-    S.cancel = true; S.paused = false;
-    try { if (AG) AG.setStop({ stop: true }); } catch (e) {}
-    try { S.ac && S.ac.abort(); } catch (e) {}
+    if (!ACTIVE[S.state]) {
+      if (!msgOnly) say(tr('There is no active task to stop.', 'ఆపడానికి ప్రస్తుతం ఏ టాస్క్ నడవడం లేదు.'), true);
+      return false;
+    }
+    if (S.cancel) return true;
+    S.cancel = true;
+    S.paused = false;
+    setState('STOPPING', tr('Stopping task…', 'టాస్క్ ఆపుతున్నాను…'));
+    if (!msgOnly) say(tr('Stop requested. Cancelling the current operation now.', 'స్టాప్ అభ్యర్థన అందింది. ప్రస్తుత పనిని ఆపుతున్నాను.'), true);
+    try {
+      if (AG && typeof AG.setStop === 'function') {
+        Promise.resolve(AG.setStop({ stop: true })).catch(function () {});
+      }
+    } catch (e) {}
+    try { if (S.ac) S.ac.abort(); } catch (e) {}
     endConfirm(false);
+    return true;
   }
   function pauseTask() { if (ACTIVE[S.state]) { S.paused = true; setState('PAUSED', tr('Paused', 'పాజ్ చేశాను')); say(tr('Paused. Say continue when ready.', 'పాజ్ చేశాను. సిద్ధమైతే కొనసాగించు అనండి.')); } }
   function resumeTask() { if (S.paused) { S.paused = false; setState('OBSERVING', tr('Resuming', 'కొనసాగిస్తున్నాను')); } }
