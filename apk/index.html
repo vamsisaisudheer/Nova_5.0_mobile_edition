@@ -308,11 +308,11 @@ const nid=()=>'call_'+Date.now().toString(36)+(uid++).toString(36);
 const safeJSON=s=>{try{return JSON.parse(s||'{}')}catch{return{}}};
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=s=>esc(s).replace(/```(?:\w*\n)?([\s\S]*?)```/g,'<pre>$1</pre>').replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
-function setS(s,t){document.body.dataset.s=s;$('st').textContent=t||({idle:'ONLINE',listen:'LISTENING',think:'THINKING',speak:'SPEAKING'})[s]}
+function setS(s,t){document.body.dataset.s=s;$('st').textContent=t||({idle:'ONLINE',listen:'LISTENING',think:'THINKING',speak:'SPEAKING'})[s];if(window.__quiet&&window.__novaProgress)window.__novaProgress(t||({idle:'Working',listen:'Listening...',think:'Thinking...',speak:'Preparing reply...'})[s]||'Thinking...')}
 const scroll=()=>{$('log').scrollTop=$('log').scrollHeight};
 function addMsg(text,who='NOVA',cls=''){const d=document.createElement('div');d.className='msg '+(who==='YOU'?'me ':'')+cls;d.dataset.t=Date.now();const t=document.createElement('div');t.className='tag';t.textContent=who;const b=document.createElement('div');b.className='body';b.textContent=text;d.append(t,b);$('log').append(d);scroll();return b}
 const sys=(t,err)=>{if(err&&window.__quiet&&window.__pushReply)window.__pushReply(String(t||'').split('\n')[0],true);return addMsg(t,'NOVA',err?'err':'')};
-function addChip(t){const c=document.createElement('div');c.className='chip';c.textContent='⚙ '+t;$('log').append(c);scroll()}
+function addChip(t){const c=document.createElement('div');c.className='chip';c.textContent='⚙ '+t;$('log').append(c);scroll();if(window.__quiet&&window.__novaProgress)window.__novaProgress('Working: '+t)}
 function addLink(label,url,auto=true){const a=document.createElement('a');a.className='lk';a.href=url;if(/^https?:/.test(url)){a.target='_blank';a.rel='noopener'}a.textContent=label+' ↗';if(/^intent:#Intent/.test(url)){a.onclick=ev=>{ev.preventDefault();launchIntent(url)};auto=false}$('log').append(a);scroll();if(auto)try{/^https?:/.test(url)?window.open(url,'_blank','noopener'):(location.href=url)}catch{}}
 const info=t=>$('info').textContent=t||'';
 function refreshProv(){const r=ready();$('bProv').textContent='🤖 '+(r.length?pname(cand()[0]):'Add AI key')}
@@ -856,10 +856,14 @@ window.__novaWake=()=>{window.__novaExternalHandoffPaused=false;try{localStorage
 // Launcher / app re-open: if the headset button (🎧) was on last time, switch it on again and start listening.
 window.__novaResume=()=>{if(window.__quiet||window.__novaExternalHandoffPaused)return;cfg.wake=false;if(!cfg.bg)return;if(!wake){wake=true;sync()}window.__awake=window.__awake||Date.now();if(!rec&&!busy&&!speaking&&!holdMic)listen(false)};
 const wakeP=()=>{const C=window.Capacitor;return (C.Plugins&&C.Plugins.Wake)||C.registerPlugin('Wake')};
+window.__novaAgentQuietActive=false;
+window.__novaProgress=(t)=>{if(!window.__quiet)return;try{wakeP().progress({text:String(t||'Thinking...').slice(0,180)}).catch(()=>{})}catch{}};
+window.__novaSetAgentQuiet=(on)=>{window.__novaAgentQuietActive=!!on;window.__quiet=!!on;try{if(on){document.documentElement.style.background='transparent';document.body.style.background='transparent';document.body.style.visibility='hidden'}else{document.body.style.visibility='';document.body.style.background='';document.documentElement.style.background=''}}catch{}};
+window.__novaShowHome=()=>{window.__novaSetAgentQuiet(false);};
 window.__pushReply=(t,d)=>{if(!window.__quiet)return;try{wakeP().reply({text:String(t||'').slice(0,1200),done:!!d}).catch(()=>{})}catch{}};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){window.__quiet=false;if(wake&&!busy&&!speaking)try{resume()}catch{}}else{try{stopRec()}catch{}}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(window.__novaAgentQuietActive){window.__quiet=true;return}window.__quiet=false;if(wake&&!busy&&!speaking)try{resume()}catch{}}else{try{stopRec()}catch{}}});
 window.__novaPause=()=>{try{stopRec()}catch{}};
-window.__novaCmd=(t,n,q)=>{t=String(t||'').trim();if(!t)return;n=n||0;if((busy||speaking)&&n<15){setTimeout(()=>window.__novaCmd(t,n+1,q),700);return}try{stopRec()}catch{}if(q){window.__quiet=true;if(wake){wake=false;sync()}}else if(!wake){wake=true;sync()}window.__oneShotVoice=true;window.__awake=Date.now();$('prompt').value=t;autoGrow();lastSendNorm='';lastSendAt=0;const b=$('send');b.disabled=false;b.click();if(q)setTimeout(()=>{try{wakeP().quietSent().catch(()=>{})}catch{}},500)};
+window.__novaCmd=(t,n,q)=>{t=String(t||'').trim();if(!t)return;n=n||0;if((busy||speaking)&&n<15){setTimeout(()=>window.__novaCmd(t,n+1,q),700);return}try{stopRec()}catch{}if(q){window.__novaSetAgentQuiet(true);if(wake){wake=false;sync()}}else if(!wake){wake=true;sync()}window.__oneShotVoice=true;window.__awake=Date.now();$('prompt').value=t;autoGrow();lastSendNorm='';lastSendAt=0;const b=$('send');b.disabled=false;b.click()};
 setTimeout(applyBg,2500);
 setTimeout(()=>{try{window.__novaResume()}catch{}},2200);
 $('bVoice').onclick=()=>{cfg.voice=!cfg.voice;saveCfg();if(!cfg.voice)speechSynthesis.cancel();sync()};
