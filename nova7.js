@@ -59,7 +59,29 @@
   function lang(t) { return /[\u0C00-\u0C7F]/.test(t || ''); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function clip(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) : s; }
-  function say(t, voice) { addMsg(t, 'NOVA'); if (voice) { try { speak(t); } catch (e) {} } }
+  var AGENT_HISTORY_KEY = 'nova7_agent_history';
+  var AGENT_HISTORY = [];
+  try { AGENT_HISTORY = JSON.parse(localStorage.getItem(AGENT_HISTORY_KEY) || '[]'); if (!Array.isArray(AGENT_HISTORY)) AGENT_HISTORY = []; } catch (e) { AGENT_HISTORY = []; }
+  function renderAgentHistory() {
+    var feed = $('n7messages'); if (!feed) return;
+    feed.innerHTML = '';
+    AGENT_HISTORY.slice(-100).forEach(function (m) {
+      var d = document.createElement('div');
+      d.style.cssText = 'margin:7px 0;padding:9px 11px;border:1px solid var(--ln);border-radius:10px;max-width:96%;white-space:pre-wrap;overflow-wrap:anywhere;' + (m.who === 'YOU' ? 'margin-left:auto;background:var(--p1)' : 'background:var(--pn)');
+      var tag = document.createElement('div'); tag.textContent = m.who === 'YOU' ? 'YOU' : 'NOVA AGENT';
+      tag.style.cssText = 'font:10px ui-monospace,monospace;letter-spacing:.12em;color:var(--cy);margin-bottom:4px';
+      var body = document.createElement('div'); body.textContent = m.text;
+      d.appendChild(tag); d.appendChild(body); feed.appendChild(d);
+    });
+    feed.scrollTop = feed.scrollHeight;
+  }
+  function agentMsg(t, who) {
+    AGENT_HISTORY.push({ who: who || 'NOVA', text: String(t == null ? '' : t), ts: Date.now() });
+    if (AGENT_HISTORY.length > 100) AGENT_HISTORY = AGENT_HISTORY.slice(-100);
+    try { localStorage.setItem(AGENT_HISTORY_KEY, JSON.stringify(AGENT_HISTORY)); } catch (e) {}
+    renderAgentHistory();
+  }
+  function say(t, voice) { agentMsg(t, 'NOVA'); if (voice) { try { speak(t); } catch (e) {} } }
   function tr(en, te) { return S.tel ? te : en; }
   function setState(s, cur) { S.state = s; if (cur !== undefined) S.cur = cur; ui(); }
   function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h; }
@@ -380,57 +402,7 @@
     finally { asking = false; }
   }
 
-  /* ------------------------------------------------------------ text / voice interception (same path voice already uses) */
-  var STOP = /^(stop( nova)?|స్టాప్( అయిపో)?|ఆగిపో|cancel|abort|ఆపు|ఆపేయి|ఆపండి|వద్దు|నిలిపివేయి)[\s.!]*$/i;
-  var PAUSE = /^(pause|hold on|ఆగు|ఆగండి|పాజ్)[\s.!]*$/i;
-  var RESUME = /^(resume|continue|go on|కొనసాగించు|కొనసాగించండి|కంటిన్యూ)[\s.!]*$/i;
-  var YES = /^(yes|yeah|yep|ok|okay|sure|do it|go ahead|confirm|అవును|సరే|చెయ్యి|చేయి|అలాగే)[\s.!]*$/i;
-  var NO = /^(no|nope|don'?t|do not|వద్దు|కాదు|లేదు)[\s.!]*$/i;
-  var DESC = /(what('?s| is)? (on|in) (this|my|the) screen|what do you see|describe (this|the|my) screen|read (this|the|my) screen|ఈ స్క్రీన్‌?లో ఏ(ం|మి)|స్క్రీన్‌?లో ఏ(ం|మి)|స్క్రీన్ ఏముంది)/i;
-  var ALOUD = /(read|say|tell).*(progress|steps).*(aloud|out loud)|ప్రోగ్రెస్ చెప్పు/i;
-  var GUIDE = /^(?:show me where|where is|where can i find|teach me|guide me|ఎక్కడుంది|ఎక్కడ ఉంది)\b|చూపించు$/i;
-  var START = /^(?:nova[, ]+)?(?:agent|do this(?: for me)?|do it for me|take control|complete this|you do it)\b[:,\s-]*(.*)$/i;
-  var START_TE = /(నువ్వే.*(చెయ్యి|చేయి|పూర్తి)|ఈ పని.*(పూర్తి|చెయ్యి)|ఈ ఫారమ్.*(నింపి|నింపు)|ఫారమ్ నింపి)/;
-
-  async function intercept(text) {
-    var t = text.trim();
-    if (ACTIVE[S.state]) {
-      addMsg(t, 'YOU');
-      if (S.confirmRes) { if (YES.test(t)) { endConfirm(true); return true; } if (NO.test(t)) { endConfirm(false); return true; } }
-      if (STOP.test(t)) { stopTask(); return true; }
-      if (PAUSE.test(t)) { pauseTask(); return true; }
-      if (RESUME.test(t)) { resumeTask(); return true; }
-      if (ALOUD.test(t)) { S.aloud = !S.aloud; say(S.aloud ? tr('I will read my steps aloud.', 'స్టెప్స్ గట్టిగా చెబుతాను.') : tr('Silent progress.', 'నిశ్శబ్దంగా చేస్తాను.')); return true; }
-      S.notes.push(t); S.nudge = true; S.paused = false; try { S.ac && S.ac.abort(); } catch (e) {}
-      say(tr('Got it, changing my approach.', 'సరే, పద్ధతి మారుస్తున్నాను.'));
-      return true;
-    }
-    var sharing = false;
-    try { sharing = !!(AG && (await AG.status()).capturing); } catch (e) {}
-    if (/^(full[ \u200c]?stop|ఫుల్[ \u200c]?స్టాప్|stop( nova)?|స్టాప్( అయిపో)?|ఆగిపో)[\s.!]*$/i.test(t)) { addMsg(t, 'YOU'); if (sharing) AG.screenStop(); return true; }
-    if (DESC.test(t) || (SCR.test(t) && SCRV.test(t))) { addMsg(t, 'YOU'); S.tel = lang(t); if (sharing) askScreen(t); else describe(); return true; }
-    var m = t.match(START);
-    if (m) { addMsg(t, 'YOU'); run(m[1].trim() || 'Complete the task that is visible on the current screen.', 'act'); return true; }
-    if (START_TE.test(t)) { addMsg(t, 'YOU'); run(t, 'act'); return true; }
-    if (GUIDE.test(t) && /(screen|app|setting|button|option|dark|mode|ఇక్కడ|యాప్|స్క్రీన్|సెట్టింగ్)/i.test(t)) { addMsg(t, 'YOU'); run(t, 'guide'); return true; }
-    /* While sharing, multi-step action commands go to the agent; questions and simple opens stay as before. */
-    if (sharing && !/\?$/.test(t) && /\b(click|tap|scroll|swipe|type|search|go back|select|press|follow|like)\b|\b(open|play)\b.+\b(and|then)\b|నొక్కు|క్లిక్|స్క్రోల్|టైప్|వెతుకు|సెర్చ్|వెనక్కి|(ఓపెన్|తెరిచి).+(చేసి|తర్వాత)/i.test(t)) { addMsg(t, 'YOU'); run(t, 'act'); return true; }
-    if (sharing && !NONSCREEN.test(t)) { addMsg(t, 'YOU'); askScreen(t); return true; }
-    return false;
-  }
-
-  var prevSend = window.send;
-  window.send = async function (raw) {
-    try {
-      var text = (raw != null ? String(raw) : ($('prompt') ? $('prompt').value : '')).trim();
-      var attached = false; try { attached = typeof pending !== 'undefined' && pending && pending.length > 0; } catch (e) {}
-      if (text && !attached && await intercept(text)) {
-        if ($('prompt')) { $('prompt').value = ''; try { autoGrow(); } catch (e) {} }
-        return;
-      }
-    } catch (e) { console.error('NOVA 7 router', e); }
-    return prevSend.apply(this, arguments);
-  };
+  /* Normal NOVA Chat is intentionally not intercepted. Agent commands are accepted only inside the Agent panel. */
 
   /* ------------------------------------------------------------ UI: strip while a task runs + one entry button + panel (uses existing classes/vars) */
   var strip, sTxt, sSub, bPause, bStop, bYes, bNo;
@@ -466,23 +438,26 @@
 
   function panel() {
     var m = $('n7panel');
-    if (!m) { m = document.createElement('div'); m.className = 'modal'; m.id = 'n7panel'; document.body.appendChild(m); m.addEventListener('click', function (e) { if (e.target === m) m.classList.remove('show'); }); }
+    if (!m) { m = document.createElement('div'); m.className = 'modal'; m.id = 'n7panel'; document.body.appendChild(m); m.addEventListener('click', function (e) { if (e.target === m && !ACTIVE[S.state]) m.classList.remove('show'); }); }
     m.innerHTML = '<div class="dlg"><h2>NOVA AGENT 7.0</h2><div class="hint" id="n7st">Checking…</div>' +
+      '<div id="n7messages" aria-live="polite" style="height:30vh;min-height:150px;max-height:280px;overflow:auto;border:1px solid var(--ln);border-radius:10px;padding:8px;margin:10px 0;background:var(--bg)"></div>' +
       '<div class="al"><button class="btn" id="n7acc">Turn on screen control</button><button class="btn" id="n7cap">Start screen sharing</button><button class="btn" id="n7capx">Stop screen sharing</button></div>' +
-      '<label for="n7goal">Task</label><input id="n7goal" placeholder="e.g. open Settings and find Dark mode">' +
-      '<div class="al"><button class="btn" id="n7run">Run task</button><button class="btn" id="n7guide">Guide me (no tapping)</button><button class="btn" id="n7desc">What is on my screen?</button></div>' +
-      '<div class="hint">NOVA asks before sending, paying, deleting, posting or calling. Say or tap Stop at any time. It never touches Android permission dialogs, passwords or OTPs.</div>' +
+      '<label for="n7goal">Agent command</label><input id="n7goal" placeholder="Type a command for NOVA Agent…">' +
+      '<div class="al"><button class="btn" id="n7run">Run task</button><button class="btn" id="n7guide">Guide me</button><button class="btn" id="n7desc">Read screen</button><button class="btn" id="n7stop">STOP</button></div>' +
+      '<div class="hint">Agent replies and history stay in this panel, separate from Normal Chat. Confirm sensitive actions. Android permission dialogs, passwords and OTPs remain under your control.</div>' +
       '<div class="row"><button class="btn" id="n7close">Close</button></div></div>';
     m.classList.add('show');
+    renderAgentHistory();
     function st() { AG.status().then(function (s) { $('n7st').textContent = (s.acc ? '✅ Screen control ON' : '❌ Screen control OFF') + '  ·  ' + (s.capturing ? '✅ Screen sharing ON' : 'Screen sharing OFF'); }).catch(function () { $('n7st').textContent = 'Works only in the NOVA Android app.'; }); }
     st();
     $('n7acc').onclick = function () { try { DEV.openAccessibilitySettings(); } catch (e) {} };
     $('n7cap').onclick = async function () { var r = await AG.screenStart().catch(function () { return {}; }); if (!r.ok && r.error) say('Screen sharing: ' + r.error); st(); };
     $('n7capx').onclick = function () { AG.screenStop().then(st); };
-    $('n7run').onclick = function () { var g = $('n7goal').value.trim(); if (g) { m.classList.remove('show'); addMsg(g, 'YOU'); run(g, 'act'); } };
-    $('n7guide').onclick = function () { var g = $('n7goal').value.trim(); if (g) { m.classList.remove('show'); addMsg(g, 'YOU'); run(g, 'guide'); } };
-    $('n7desc').onclick = function () { m.classList.remove('show'); describe(); };
-    $('n7close').onclick = function () { m.classList.remove('show'); };
+    $('n7run').onclick = function () { var g = $('n7goal').value.trim(); if (g) { $('n7goal').value = ''; agentMsg(g, 'YOU'); run(g, 'act'); } };
+    $('n7guide').onclick = function () { var g = $('n7goal').value.trim(); if (g) { $('n7goal').value = ''; agentMsg(g, 'YOU'); run(g, 'guide'); } };
+    $('n7desc').onclick = function () { describe(); };
+    $('n7stop').onclick = function () { stopTask(); };
+    $('n7close').onclick = function () { if (ACTIVE[S.state]) { say(tr('Agent is running. Press STOP before closing.', 'ఏజెంట్ పని చేస్తోంది. మూసే ముందు STOP నొక్కండి.')); return; } m.classList.remove('show'); };
   }
 
   /* ------------------------------------------------------------ NOVA voice (whole app: replies, popup, notifications, calls) */
