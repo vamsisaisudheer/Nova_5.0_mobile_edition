@@ -140,7 +140,7 @@
         say('There is no active task to pause.'); return;
       }
       if (typeof a.pause === 'function') a.pause();
-      say('Pause requested.');
+      else say('Pause is not available.');
       return;
     }
     if (kind === 'resume') {
