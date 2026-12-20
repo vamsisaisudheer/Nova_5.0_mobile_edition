@@ -1,5 +1,8 @@
 name: Build NOVA 7.0 PRO APK
 on:
+  push:
+    branches:
+      - nova-7.0-pro-agent-isolation
   workflow_dispatch:
 jobs:
   build:
