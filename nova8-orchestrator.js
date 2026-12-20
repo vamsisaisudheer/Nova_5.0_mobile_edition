@@ -163,14 +163,14 @@
         clearPrompt();
         return;
       }
-      var music = text.match(/\\b(youtube|you\\s*tube|spotify)\\b|యూట్యూబ్|స్పాటిఫై/iu);
-      var musicIntent = /\\b(play|song|music|track)\\b|ప్లే|పాట|సాంగ్|మ్యూజిక్/i.test(text);
+      var music = text.match(/\b(youtube|you\s*tube|spotify)\b|యూట్యూబ్|స్పాటిఫై/iu);
+      var musicIntent = /\b(play|song|music|track)\b|ప్లే|పాట|సాంగ్|మ్యూజిక్/i.test(text);
       if (music && musicIntent) {
         var provider = /spotify|స్పాటిఫై/i.test(music[0]) ? 'spotify' : 'youtube';
-        var teluguQuery = text.match(/(?:లో|లోనే)\\s+(.+?)\\s+(?:ప్లే|వేయి|వినిపించు)/iu);
-        var englishQuery = text.match(/(?:play|song|track)\\s+(.+?)(?:\\s+(?:on|in)\\s+(?:youtube|you\\s*tube|spotify))?$/i);
+        var teluguQuery = text.match(/(?:లో|లోనే)\s+(.+?)\s+(?:ప్లే|వేయి|వినిపించు)/iu);
+        var englishQuery = text.match(/(?:play|song|track)\s+(.+?)(?:\s+(?:on|in)\s+(?:youtube|you\s*tube|spotify))?$/i);
         var query = teluguQuery && teluguQuery[1] ? teluguQuery[1].trim() : (englishQuery && englishQuery[1] ? englishQuery[1].trim() : 'popular songs');
-        if (/^(?:any|a|the)\\s+song$/i.test(query) || /^(?:any|ఏదైనా)\\s*(?:song|పాట)?$/iu.test(query)) query='popular songs';
+        if (/^(?:any|a|the)\s+song$/i.test(query) || /^(?:any|ఏదైనా)\s*(?:song|పాట)?$/iu.test(query)) query='popular songs';
         showUser(text); clearPrompt();
         if (typeof w.__novaPlayMusic === 'function' && w.__novaPlayMusic(provider, query)) {
           say('Opening '+(provider==='youtube'?'YouTube':'Spotify')+' for '+query+'. Choose a result to start playback. Hands-free microphone is paused.');
