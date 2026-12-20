@@ -140,6 +140,9 @@
     '4) Prefer the smallest step. If the last action changed nothing, try a different approach. If you need to see icons or images, set need_vision:true.',
     '5) Say done only when the screen shows the goal is achieved. If the goal is impossible, say fail with the reason.',
     '6) Write "why", "question", "summary" and "reason" in the language given by LANG.',
+    '6a) CRITICAL TEXT PRESERVATION: When using type{i,text}, preserve the exact language and writing system of the relevant words in the original GOAL. Telugu input stays Telugu; English stays English; Telugu-English mixed input stays mixed. Never translate, transliterate, or silently rewrite user-provided search terms, names, messages, or literal text.',
+    '6b) For search or form fields, type only the intended query/value extracted from the GOAL, not the whole command. Keep the extracted phrase exactly as spoken/typed by the user. If the intended text is unclear, use ask instead of inventing a translation.',
+    '6c) Screen labels may be in another language; that does not change the language of text the user asked you to enter. Preserve original spelling, capitalization, and script whenever possible.',
     '7) MODE guide: never click or type; explain and use point{i}, then done.',
     '8) Multi-app tasks: use open_app to switch apps, then take a fresh snapshot. Never assume the previous screen is still active.',
     '9) Browser tasks: open the installed browser, use its visible address/search controls, wait for the page, and verify the actual result.',
@@ -150,7 +153,7 @@
 
   async function plan(sn, shot) {
     var hist = S.hist.slice(-6).map(function (h) { return h.n + '. ' + h.a + ' -> ' + h.r; }).join('\n') || '(none yet)';
-    var user = 'GOAL: ' + S.goal + '\nMODE: ' + S.mode + '\nLANG: ' + (S.tel ? 'Telugu' : 'English') +
+    var user = 'GOAL: ' + S.goal + '\nEXACT_USER_REQUEST (preserve wording and script for any text-entry value): ' + S.goal + '\nMODE: ' + S.mode + '\nLANG: ' + (S.tel ? 'Telugu (the request may also contain English; preserve mixed-language text)' : 'English') + '\nTEXT_ENTRY_POLICY: Never translate or transliterate the user’s intended query/message. Extract only the relevant phrase from the original request and preserve its original language/script.' +
       '\nUSER_NOTES: ' + (S.notes.join(' | ') || '(none)') + '\nHISTORY:\n' + hist +
       '\nSCREEN app=' + sn.pkg + ' size=' + sn.w + 'x' + sn.h + (shot ? ' screenshot=' + shot.w + 'x' + shot.h : '') +
       '\n<screen_data>\n' + fmt(sn) + '\n</screen_data>';
