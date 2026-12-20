@@ -607,17 +607,19 @@ async function offlineReply(t){
  if(/\bjoke\b/.test(q)){const J=['Why do programmers prefer dark mode? Because light attracts bugs.','I told my phone I needed space. It opened the gallery full of screenshots.','There are 10 kinds of people: those who understand binary and those who do not.'];return J[Math.floor(Math.random()*J.length)]}
  return te?'ఇంటర్నెట్ లేదు బాస్. ఆఫ్‌లైన్‌లో నేను ఫోన్ కమాండ్స్ (కాల్, టార్చ్, వాల్యూమ్...), సమయం, తేదీ, బ్యాటరీ, లెక్కలు, నోట్స్ చేయగలను. AI జవాబులకు ఇంటర్నెట్ కావాలి.':'No internet, boss. Offline I can do phone commands (call, torch, volume...), time, date, battery, maths and notes ("remember ..."). For AI answers I need internet.';
 }
+let pendingAgentGoal=null;
 async function send(raw){
  let text=(raw??$('prompt').value).trim();if(!text&&pending.length)text='Read the attachment and tell me what it says, then help me with it.';if(!text||busy)return;
  {const nt=text.toLowerCase().replace(/\s+/g,' ');if(nt===lastSendNorm&&Date.now()-lastSendAt<4000)return;lastSendNorm=nt;lastSendAt=Date.now()}
- // Explicit hand-off to the Android screen agent. The "agent" prefix keeps
- // ordinary questions and chat from accidentally triggering phone actions.
- const agentMatch=text.match(/^(?:(?:hey|hi|okay|ok|hello)\s+)?(?:nova|నోవా|नोवा)?\s*[,،]?\s*(?:agent|ఏజెంట్)\s*(?:(?:task|mode|పని)\s*)?[:,\-]?\s*(.+)$/iu);
- if(agentMatch&&agentMatch[1]&&agentMatch[1].trim()){
-  const goal=agentMatch[1].trim();
-  $('prompt').value='';autoGrow();stopRec();addMsg(text,'YOU');
-  if(!curId){curId=newId();curTitle=('Agent: '+goal).slice(0,48)}
-  const note='NOVA Agent started: '+goal;
+ // Confirm the recognized task before the phone agent is allowed to act.
+ if(pendingAgentGoal){
+  const goal=pendingAgentGoal, yes=/^(?:yes|yeah|yep|start|confirm|అవును|అవున|చేయి|ప్రారంభించు)[.! ]*$/iu.test(text);
+  const no=/^(?:no|nope|cancel|stop|వద్దు|కాదు|రద్దు)[.! ]*$/iu.test(text);
+  $('prompt').value='';autoGrow();addMsg(text,'YOU');
+  if(no){pendingAgentGoal=null;const msg='Cancelled. I will not run that task.';history.push({role:'user',text},{role:'assistant',text:msg});addMsg(msg,'NOVA');saveCur();speak(msg);return;}
+  if(!yes){const msg='I heard: '+goal+'. Please say Yes to start or No to cancel.';history.push({role:'user',text},{role:'assistant',text:msg});addMsg(msg,'NOVA · CONFIRM');saveCur();speak(msg,false,true);return;}
+  pendingAgentGoal=null;
+  const note='Confirmed. Starting NOVA Agent: '+goal;
   history.push({role:'user',text},{role:'assistant',text:note});addMsg(note,'NOVA · AGENT');saveCur();
   if(!window.NovaAgent||typeof window.NovaAgent.run!=='function'){
    const err='NOVA Agent is not ready. Please reopen NOVA and try again.';
@@ -625,6 +627,17 @@ async function send(raw){
   }
   try{await window.NovaAgent.run(goal,'act');}
   catch(e){const err='Agent could not start: '+(e&&e.message||String(e));addMsg(err,'NOVA',true);history.push({role:'assistant',text:err});saveCur();speak(err);}
+  return;
+ }
+ // Explicit hand-off to the Android screen agent. The "agent" prefix keeps
+ // ordinary questions and chat from accidentally triggering phone actions.
+ const agentMatch=text.match(/^(?:(?:hey|hi|okay|ok|hello)\s+)?(?:nova|నోవా|नोवा)?\s*[,،]?\s*(?:agent|ఏజెంట్)\s*(?:(?:task|mode|పని)\s*)?[:,\-]?\s*(.+)$/iu);
+ if(agentMatch&&agentMatch[1]&&agentMatch[1].trim()){
+  const goal=agentMatch[1].trim();pendingAgentGoal=goal;
+  $('prompt').value='';autoGrow();stopRec();addMsg(text,'YOU');
+  if(!curId){curId=newId();curTitle=('Agent: '+goal).slice(0,48)}
+  const ask='I heard: '+goal+'. Say “Yes” to start this task, or “No” to cancel.';
+  history.push({role:'user',text},{role:'assistant',text:ask});addMsg(ask,'NOVA · CONFIRM');saveCur();speak(ask,false,true);
   return;
  }
  if(!pending.length&&!busy){const ex=parseExternal(text);if(ex){$('prompt').value='';autoGrow();addMsg(text,'YOU');if(!curId){curId=newId();curTitle=text.slice(0,48)}
