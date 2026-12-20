@@ -76,8 +76,8 @@ jobs:
           sed -i 's|</application>|<service android:name=".NovaNotifService" android:exported="true" android:label="NOVA" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service></application>|' $M
           grep -q "NovaNotifService" $M || (echo "notif service missing" && exit 1)
           S=android/app/src/main/res/values/strings.xml
-          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">NOVA 7.0</string>|; s|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">NOVA 7.0</string>|' $S
-          grep -q "NOVA 7.0" $S || (echo "app name not set" && exit 1)
+          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">NOVA 8.0</string>|; s|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">NOVA 8.0</string>|' $S
+          grep -q "NOVA 8.0" $S || (echo "app name not set" && exit 1)
       - name: Add native app-list plugin
         run: |
           D=android/app/src/main/java/com/nova/assistant
