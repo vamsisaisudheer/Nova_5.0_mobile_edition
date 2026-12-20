@@ -163,6 +163,19 @@
         clearPrompt();
         return;
       }
+      var music = text.match(/^(?:hey\\s+)?(?:nova[, ]*)?(?:(?:open|launch|start)\\s+)?(youtube|you\\s*tube|spotify)\\b([\\s\\S]*)$/i);
+      if (music && /\\b(play|song|music|track)\\b|ప్లే|పాట|సాంగ్|మ్యూజిక్/i.test(music[2])) {
+        var provider = /^you/i.test(music[1]) ? 'youtube' : 'spotify';
+        var tail = music[2].replace(/^\\s*(?:app\\s*)?(?:and\\s*)?/i,'');
+        var qm = tail.match(/(?:play|song|track|పాట|సాంగ్|ప్లే)\\s+(.+?)(?:\\s+(?:on|in)\\s+(?:youtube|spotify))?$/i);
+        var query = qm && qm[1] ? qm[1].replace(/\\b(any|a|the)\\s+song\\b/i,'popular songs').trim() : 'popular songs';
+        if (!query || /^(?:any|a|the)?\\s*(?:song|music|పాట|సాంగ్)?$/i.test(query)) query='popular songs';
+        showUser(text); clearPrompt();
+        if (typeof w.__novaPlayMusic === 'function' && w.__novaPlayMusic(provider, query)) {
+          say('Opening '+(provider==='youtube'?'YouTube':'Spotify')+' for '+query+'. Choose a result to start playback. Hands-free microphone is paused.');
+        } else say('Music routing is unavailable. Please update NOVA and try again.');
+        return;
+      }
       var ctl = control(text);
       if (ctl) { await runControl(ctl, text); return; }
       var goal = parseTask(text);
