@@ -179,6 +179,26 @@
       }
       var ctl = control(text);
       if (ctl) { await runControl(ctl, text); return; }
+      // Fast path: simple app launches are NORMAL MODE, never an Agent task.
+      // Only exact one-action app-open commands are handled here; compound requests
+      // such as "open Maps and find a hospital" continue to the Agent planner.
+      function quickOpenApp(raw) {
+        var s = stripWake(raw).toLowerCase().replace(/[.!?]+$/g, '').trim();
+        var m = s.match(/^(?:please\\s+)?(?:open|launch|start|go to|switch to)\\s+(.+?)(?:\\s+app)?$/i);
+        if (!m) m = s.match(/^(.+?)\\s+(?:ఓపెన్\\s*(?:చేయి|చెయ్యి)|తెరువు|తెరవు)$/iu);
+        if (!m) m = s.match(/^(?:ఓపెన్\\s*(?:చేయి|చెయ్యి)|తెరువు|తెరవు)\\s+(.+)$/iu);
+        if (!m || !m[1]) return false;
+        var name = clean(m[1]).toLowerCase().replace(/\\s+app$/i, '').trim();
+        if (!name || /\\b(and|then|after|find|search|navigate|directions|near|nearest)\\b|మరియు|తర్వాత|వెతుకు|దారి/iu.test(name)) return false;
+        var key = typeof w.__novaAppKey === 'function' ? w.__novaAppKey(name) : null;
+        if (!key || !w.__novaAppLaunch) return false;
+        showUser(raw); clearPrompt();
+        var ok = w.__novaAppLaunch(key);
+        if (ok) say('Opening ' + (key === 'maps' ? 'Google Maps' : key.charAt(0).toUpperCase() + key.slice(1)) + '.');
+        else say('Could not open ' + key + '.');
+        return true;
+      }
+      if (quickOpenApp(text)) return;
       var goal = parseTask(text);
       if (goal) { askTask(goal, text); return; }
       return originalSend.apply(this, arguments);
