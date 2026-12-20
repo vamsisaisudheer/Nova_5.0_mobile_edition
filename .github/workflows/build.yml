@@ -107,13 +107,35 @@ jobs:
           import android.os.Build;
           import android.os.Bundle;
           import android.view.WindowManager;
+          import android.graphics.Color;
+          import android.graphics.drawable.ColorDrawable;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
               static boolean vis = false;
+              static boolean quietAgentMode = false;
+
+              private void prepareAgentSurface(boolean quiet) {
+                  try {
+                      int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+                                  WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
+                                  WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+                      if (quiet) {
+                          getWindow().addFlags(flags);
+                          getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                          getWindow().setDimAmount(0f);
+                          getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                          android.webkit.WebView wv = getBridge().getWebView();
+                          if (wv != null) wv.setBackgroundColor(Color.TRANSPARENT);
+                      } else {
+                          getWindow().clearFlags(flags);
+                      }
+                  } catch (Exception ignored) {}
+              }
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
+                  if (getIntent() != null && Intent.ACTION_MAIN.equals(getIntent().getAction())) quietAgentMode = false;
                   registerPlugin(AppListPlugin.class);
                   registerPlugin(SpeechPlugin.class);
                   registerPlugin(LockPlugin.class);
@@ -160,8 +182,15 @@ jobs:
                   final String cmd = it == null ? null : it.getStringExtra("nova_cmd");
                   final boolean wakeOnly = it != null && it.getBooleanExtra("nova_wake", false);
                   final boolean quiet = it != null && it.getBooleanExtra("nova_quiet", false);
+                  final boolean showHome = it != null && it.getBooleanExtra("nova_show_home", false);
+                  if (showHome) { it.removeExtra("nova_show_home"); quietAgentMode = false; }
+                  if (cmd != null && quiet) quietAgentMode = true;
+                  prepareAgentSurface(quietAgentMode);
                   boolean fromNova = cmd != null || wakeOnly;
                   showOverLock(fromNova);
+                  if (showHome) {
+                      js("window.__novaShowHome&&window.__novaShowHome();window.__novaResume&&window.__novaResume()", 250);
+                  }
                   if (cmd != null) {
                       it.removeExtra("nova_cmd");
                       it.removeExtra("nova_wake");
@@ -170,8 +199,8 @@ jobs:
                   } else if (wakeOnly) {
                       it.removeExtra("nova_wake");
                       js("window.__novaWake&&window.__novaWake()", 1500);
-                  } else {
-                      /* launcher / normal open: re-arm the headset button if it was on */
+                  } else if (!quietAgentMode && !showHome) {
+                      /* Launcher / normal open: re-arm the headset button if it was on. */
                       js("window.__novaResume&&window.__novaResume()", 900);
                   }
               }
@@ -636,8 +665,21 @@ jobs:
                   try {
                       Intent i = new Intent(this, MainActivity.class);
                       i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                      i.putExtra("nova_show_home", true);
                       startActivity(i);
                   } catch (Exception e) {}
+              }
+
+              void showProgress(final String t) {
+                  h.post(new Runnable() {
+                      public void run() {
+                          if (!holdListen) return;
+                          if (ov == null) showOverlay();
+                          if (ov == null) return;
+                          if (t != null && t.trim().length() > 0) setLive(t.trim());
+                          setStatus("THINKING");
+                      }
+                  });
               }
 
               private void finishReply() {
@@ -761,10 +803,15 @@ jobs:
               }
 
               @PluginMethod
+              public void progress(PluginCall call) {
+                  NovaWakeService s = NovaWakeService.inst;
+                  if (s != null) s.showProgress(call.getString("text", "Thinking..."));
+                  call.resolve();
+              }
+
+              @PluginMethod
               public void quietSent(PluginCall call) {
-                  try {
-                      if (getActivity() != null) getActivity().runOnUiThread(new Runnable() { public void run() { try { getActivity().moveTaskToBack(true); } catch (Exception e) {} } });
-                  } catch (Exception e) {}
+                  /* Kept for backward compatibility. Agent tasks no longer move NOVA to the background. */
                   call.resolve();
               }
 
