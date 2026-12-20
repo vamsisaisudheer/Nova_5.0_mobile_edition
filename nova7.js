@@ -223,7 +223,7 @@
     if (ACTIVE[S.state]) { S.notes.push(goal); S.nudge = true; try { S.ac && S.ac.abort(); } catch (e) {} return; }
     S.goal = goal; S.mode = mode || 'act'; S.tel = lang(goal) || (typeof cfg !== 'undefined' && /^te/.test(cfg.lang || '')); S.steps = 0; S.hist = []; S.notes = [];
     S.cancel = false; S.paused = false; S.nudge = false; S.startedCap = false; S.t0 = Date.now();
-    var fails = 0, same = 0, lastKey = '', noChange = 0, endMsg = null, endState = 'COMPLETED';
+    var fails = 0, same = 0, lastKey = '', lastActionScreen = '', noChange = 0, endMsg = null, endState = 'COMPLETED';
     try {
       await AG.setStop({ stop: false });
       setState('OBSERVING', tr('Checking permissions', 'అనుమతులు చూస్తున్నాను'));
@@ -276,9 +276,20 @@
         }
         if (S.mode === 'guide') { endMsg = why; break; }
 
-        var key = JSON.stringify(a);
-        same = key === lastKey ? same + 1 : 0; lastKey = key;
-        if (same >= 2) { endState = 'FAILED'; endMsg = tr('I keep repeating the same step without progress, so I stopped. Please help me from here.', 'ఒకే స్టెప్ మళ్లీ మళ్లీ జరుగుతోంది, ఆపేశాను. దయచేసి సహాయం చేయండి.'); break; }
+        var key = JSON.stringify(a), screenKey = String(sig(sn)) + '|' + String(sn.pkg || '');
+        if (a.type !== 'wait' && key === lastKey && screenKey === lastActionScreen) {
+          same++;
+          S.hist.push({ n: S.steps, a: 'duplicate blocked: ' + a.type, r: 'same action on unchanged screen' });
+          S.notes.push('The last identical action did not change the screen. Do NOT repeat it. Choose a different action, inspect the screen, or ask the user.');
+          if (same >= 2) {
+            endState = 'FAILED';
+            endMsg = tr('The screen is not changing, so I stopped repeating that action. Please check the screen or guide me.', 'స్క్రీన్ మారడం లేదు కాబట్టి అదే చర్యను మళ్లీ చేయడం ఆపేశాను. దయచేసి స్క్రీన్‌ను పరిశీలించండి లేదా నాకు సూచన ఇవ్వండి.');
+            break;
+          }
+          continue;
+        }
+        if (key !== lastKey || screenKey !== lastActionScreen) same = 0;
+        if (a.type !== 'wait') { lastKey = key; lastActionScreen = screenKey; }
 
         var human = why || (a.type + ' ' + label(sn, a.i));
         if (S.aloud) { try { speak(human); } catch (e) {} }
@@ -310,7 +321,12 @@
         noChange = changed ? 0 : noChange + 1;
         var tail = a.type === 'type' && res.verified === false ? 'text field did not keep the text' : (changed ? 'screen changed' : 'NO visible change');
         S.hist.push({ n: S.steps, a: human, r: 'ok, ' + tail });
-        if (noChange >= 3) { S.notes.push('Three actions in a row changed nothing; try another approach.'); noChange = 0; }
+        if (noChange === 2) S.notes.push('Two actions in a row produced no visible screen change. Do not repeat them; choose another approach or ask the user.');
+        if (noChange >= 5) {
+          endState = 'FAILED';
+          endMsg = tr('Five actions produced no visible screen change. I stopped to prevent a loop. Please check the phone screen.', 'ఐదు చర్యల తర్వాత కూడా స్క్రీన్‌లో మార్పు కనిపించలేదు. లూప్ కాకుండా ఆపేశాను. దయచేసి ఫోన్ స్క్రీన్‌ను పరిశీలించండి.');
+          break;
+        }
         fails = 0;
       }
     } catch (e) {
