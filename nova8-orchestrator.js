@@ -184,12 +184,12 @@
       // such as "open Maps and find a hospital" continue to the Agent planner.
       function quickOpenApp(raw) {
         var s = stripWake(raw).toLowerCase().replace(/[.!?]+$/g, '').trim();
-        var m = s.match(/^(?:please\\s+)?(?:open|launch|start|go to|switch to)\\s+(.+?)(?:\\s+app)?$/i);
-        if (!m) m = s.match(/^(.+?)\\s+(?:ఓపెన్\\s*(?:చేయి|చెయ్యి)|తెరువు|తెరవు)$/iu);
-        if (!m) m = s.match(/^(?:ఓపెన్\\s*(?:చేయి|చెయ్యి)|తెరువు|తెరవు)\\s+(.+)$/iu);
+        var m = s.match(/^(?:please\s+)?(?:open|launch|start|go to|switch to)\s+(.+?)(?:\s+app)?$/i);
+        if (!m) m = s.match(/^(.+?)\s+(?:ఓపెన్\s*(?:చేయి|చెయ్యి)|తెరువు|తెరవు)$/iu);
+        if (!m) m = s.match(/^(?:ఓపెన్\s*(?:చేయి|చెయ్యి)|తెరువు|తెరవు)\s+(.+)$/iu);
         if (!m || !m[1]) return false;
-        var name = clean(m[1]).toLowerCase().replace(/\\s+app$/i, '').trim();
-        if (!name || /\\b(and|then|after|find|search|navigate|directions|near|nearest)\\b|మరియు|తర్వాత|వెతుకు|దారి/iu.test(name)) return false;
+        var name = clean(m[1]).toLowerCase().replace(/\s+app$/i, '').trim();
+        if (!name || /\b(and|then|after|find|search|navigate|directions|near|nearest)\b|మరియు|తర్వాత|వెతుకు|దారి/iu.test(name)) return false;
         var key = typeof w.__novaAppKey === 'function' ? w.__novaAppKey(name) : null;
         if (!key || !w.__novaAppLaunch) return false;
         showUser(raw); clearPrompt();
