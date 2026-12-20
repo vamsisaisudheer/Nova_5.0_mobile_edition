@@ -72,6 +72,22 @@
   }
   function label(sn, i) { var n = (sn.nodes || [])[i]; return n ? [n.t, n.d, n.id].filter(Boolean).join(' ') : ''; }
 
+  /* Deterministic text-entry guard: never silently translate a user's requested text. */
+  function hasTelugu(s) { return /[\\u0C00-\\u0C7F]/.test(String(s || '')); }
+  function hasLatinWords(s) { return /[A-Za-z]{2,}/.test(String(s || '')); }
+  function textEntryMatchesGoal(value, goal) {
+    value = String(value == null ? '' : value).trim();
+    goal = String(goal == null ? '' : goal);
+    if (!value) return false;
+    if (goal.toLocaleLowerCase().indexOf(value.toLocaleLowerCase()) >= 0) return true;
+    var goalTe = hasTelugu(goal), valueTe = hasTelugu(value), goalEn = hasLatinWords(goal), valueEn = hasLatinWords(value);
+    /* If the request contains Telugu but no Latin words, reject English-only rewrites. */
+    if (goalTe && !goalEn && valueEn && !valueTe) return false;
+    /* If the request contains English but no Telugu, reject Telugu-only rewrites. */
+    if (goalEn && !goalTe && valueTe && !valueEn) return false;
+    return true;
+  }
+
   /* ------------------------------------------------------------ AI brain (reuses your providers via cfg/cand) */
   var VISION = { gemini: 1, openai: 1, grok: 1, custom: 1, meta: 1 };
   function post(url, headers, body, ms) {
@@ -143,7 +159,7 @@
     '6a) CRITICAL TEXT PRESERVATION: When using type{i,text}, preserve the exact language and writing system of the relevant words in the original GOAL. Telugu input stays Telugu; English stays English; Telugu-English mixed input stays mixed. Never translate, transliterate, or silently rewrite user-provided search terms, names, messages, or literal text.',
     '6b) For search or form fields, type only the intended query/value extracted from the GOAL, not the whole command. Keep the extracted phrase exactly as spoken/typed by the user. If the intended text is unclear, use ask instead of inventing a translation.',
     '6c) Screen labels may be in another language; that does not change the language of text the user asked you to enter. Preserve original spelling, capitalization, and script whenever possible.',
-    '7) MODE guide: never click or type; explain and use point{i}, then done.',
+    '7) MODE guide: strictly read-only. Never click, long-press, type, clear, swipe, scroll, open apps, submit, or change anything. Only explain and use point{i}, ask, or done.',
     '8) Multi-app tasks: use open_app to switch apps, then take a fresh snapshot. Never assume the previous screen is still active.',
     '9) Browser tasks: open the installed browser, use its visible address/search controls, wait for the page, and verify the actual result.',
     '10) File tasks: use the installed Files/file-manager UI and visible controls. Verify the final file name and location on screen before saying saved or downloaded.',
@@ -267,6 +283,17 @@
         if (S.nudge) { S.nudge = false; continue; }   /* user corrected us: replan with the new note */
         var a = j.action, why = clip(j.why, 160); if (j.need_vision) S.needVision = true;
         S.steps++;
+        /* Hard read-only allow-list; do not rely on planner compliance in Guide mode. */
+        if (S.mode === 'guide' && ['point', 'ask', 'done', 'fail'].indexOf(a.type) < 0) {
+          endMsg = tr('Safe Guide blocked an action. Nothing was tapped or changed.', 'సేఫ్ గైడ్ ఒక చర్యను అడ్డుకుంది. ఏదీ నొక్కలేదు లేదా మార్చలేదు.');
+          break;
+        }
+        /* Block a script-changing translation before it reaches Android text input. */
+        if (a.type === 'type' && !textEntryMatchesGoal(a.text, S.goal)) {
+          endState = 'FAILED';
+          endMsg = tr('I stopped because the text did not preserve the language of your request. Please include the exact words you want typed.', 'మీ అభ్యర్థనలోని భాషను టైప్ చేసే టెక్స్ట్‌ నిలుపుకోలేదు కాబట్టి ఆపేశాను. టైప్ చేయాల్సిన ఖచ్చితమైన పదాలను చెప్పండి.');
+          break;
+        }
 
         if (a.type === 'done') { endMsg = clip(a.summary || why, 300) || tr('Done.', 'పూర్తయింది.'); break; }
         if (a.type === 'fail') { endState = 'FAILED'; endMsg = clip(a.reason || why, 300); break; }
