@@ -612,7 +612,7 @@ async function send(raw){
  {const nt=text.toLowerCase().replace(/\s+/g,' ');if(nt===lastSendNorm&&Date.now()-lastSendAt<4000)return;lastSendNorm=nt;lastSendAt=Date.now()}
  // Explicit hand-off to the Android screen agent. The "agent" prefix keeps
  // ordinary questions and chat from accidentally triggering phone actions.
- const agentMatch=text.match(/^(?:(?:hey|hi|okay|ok|hello)\s+)?(?:nova|నోవా|नोवा)?\s*(?:agent|ఏజెంట్)\s*(?:(?:task|mode|పని)\s*)?[:,\-]?\s*(.+)$/iu);
+ const agentMatch=text.match(/^(?:(?:hey|hi|okay|ok|hello)\s+)?(?:nova|నోవా|नोवा)?\s*[,،]?\s*(?:agent|ఏజెంట్)\s*(?:(?:task|mode|పని)\s*)?[:,\-]?\s*(.+)$/iu);
  if(agentMatch&&agentMatch[1]&&agentMatch[1].trim()){
   const goal=agentMatch[1].trim();
   $('prompt').value='';autoGrow();stopRec();addMsg(text,'YOU');
