@@ -1,4 +1,4 @@
-name: Build NOVA APK
+name: Build NOVA 7.0 PRO APK
 on:
   workflow_dispatch:
 jobs:
@@ -29,14 +29,14 @@ jobs:
           test -f nova7.js || (echo "nova7.js is missing from the repo root" && exit 1)
           cp nova7.js www/nova7.js
           cp themes.json www/themes.json 2>/dev/null || true
+          test -f nova7-automation.js || (echo "nova7-automation.js is missing" && exit 1)
+          cp nova7-automation.js www/nova7-automation.js
           grep -qi "</body>" www/index.html || (echo "index.html has no closing body tag" && exit 1)
-          sed -i 's|</body>|<script src="launcher.js"></script></body>|I' www/index.html
-          sed -i 's|</body>|<script src="device.js"></script></body>|I' www/index.html
-          grep -q "device.js" www/index.html || (echo "device.js not injected" && exit 1)
-          sed -i 's|</body>|<script src="nova7.js"></script></body>|I' www/index.html
-          grep -q "nova7.js" www/index.html || (echo "nova7.js not injected" && exit 1)
-          sed -i 's|<head[^>]*>|&<script src="speech-shim.js"></script>|I' www/index.html
-          grep -q "speech-shim.js" www/index.html || (echo "index.html has no head tag" && exit 1)
+          grep -q 'src="launcher.js"' www/index.html || (echo "launcher.js reference missing" && exit 1)
+          grep -q 'src="device.js"' www/index.html || (echo "device.js reference missing" && exit 1)
+          grep -q 'src="nova7.js"' www/index.html || (echo "nova7.js reference missing" && exit 1)
+          grep -q 'src="nova7-automation.js"' www/index.html || (echo "nova7-automation.js reference missing" && exit 1)
+          grep -q 'src="speech-shim.js"' www/index.html || (echo "speech-shim.js reference missing" && exit 1)
           printf '%s\n' "self.addEventListener('install',function(){self.skipWaiting()});" "self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.map(function(c){return caches.delete(c)}))}).then(function(){return self.registration.unregister()}))});" > www/sw.js
           sed -i 's|"webDir": "docs"|"webDir": "www"|' capacitor.config.json
       - run: npm install
@@ -68,7 +68,7 @@ jobs:
           sed -i 's|</application>|<service android:name=".NovaNotifService" android:exported="true" android:label="NOVA" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service></application>|' $M
           grep -q "NovaNotifService" $M || (echo "notif service missing" && exit 1)
           S=android/app/src/main/res/values/strings.xml
-          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">NOVA 7.0</string>|; s|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">NOVA 7.0</string>|' $S
+          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">NOVA 7.0 PRO</string>|; s|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">NOVA 7.0 PRO</string>|' $S
           grep -q "NOVA 7.0" $S || (echo "app name not set" && exit 1)
       - name: Add native app-list plugin
         run: |
