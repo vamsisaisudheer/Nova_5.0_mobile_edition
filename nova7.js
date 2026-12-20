@@ -50,7 +50,7 @@
     } catch (e) {}
   })();
 
-  var MAX_STEPS = 30, TASK_MS = 10 * 60 * 1000, CONFIRM_MS = 5 * 60 * 1000;
+  var MAX_STEPS = 40, TASK_MS = 12 * 60 * 1000, CONFIRM_MS = 5 * 60 * 1000;
   var ACTIVE = { OBSERVING: 1, PLANNING: 1, WAITING_FOR_CONFIRMATION: 1, EXECUTING: 1, VERIFYING: 1, PAUSED: 1 };
   var S = { state: 'IDLE', goal: '', mode: 'act', tel: false, steps: 0, hist: [], notes: [], cancel: false, paused: false,
             aloud: false, pkg: '', cur: '', ac: null, nudge: false, confirmRes: null, confirmT: 0, startedCap: false, t0: 0 };
@@ -140,7 +140,12 @@
     '4) Prefer the smallest step. If the last action changed nothing, try a different approach. If you need to see icons or images, set need_vision:true.',
     '5) Say done only when the screen shows the goal is achieved. If the goal is impossible, say fail with the reason.',
     '6) Write "why", "question", "summary" and "reason" in the language given by LANG.',
-    '7) MODE guide: never click or type; explain and use point{i}, then done.'
+    '7) MODE guide: never click or type; explain and use point{i}, then done.',
+    '8) Multi-app tasks: use open_app to switch apps, then take a fresh snapshot. Never assume the previous screen is still active.',
+    '9) Browser tasks: open the installed browser, use its visible address/search controls, wait for the page, and verify the actual result.',
+    '10) File tasks: use the installed Files/file-manager UI and visible controls. Verify the final file name and location on screen before saying saved or downloaded.',
+    '11) Multi-step tasks: preserve the complete GOAL across app switches; perform one action at a time, wait for the UI, and re-observe before the next action.',
+    '12) If the spoken request is ambiguous or the target app/file cannot be identified, use ask instead of guessing.'
   ].join('\n');
 
   async function plan(sn, shot) {
