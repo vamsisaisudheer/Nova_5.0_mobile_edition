@@ -483,7 +483,7 @@
     m.innerHTML = '<div class="dlg"><h2>NOVA AGENT 7.0</h2><div class="hint" id="n7st">Checking…</div>' +
       '<div class="al"><button class="btn" id="n7acc">Turn on screen control</button><button class="btn" id="n7cap">Start screen sharing</button><button class="btn" id="n7capx">Stop screen sharing</button></div>' +
       '<label for="n7goal">Task</label><input id="n7goal" placeholder="e.g. open Settings and find Dark mode">' +
-      '<div class="hint">Voice task: say “Hey NOVA, Agent, open Settings”. NOVA will read back the recognized task and then start the screen agent. Ordinary “Hey NOVA…” questions stay in chat.</div>' +
+      '<div class="hint">Voice task: say “Hey NOVA, Agent, open Settings”. NOVA reads the task back and waits for your Yes or No before starting. Ordinary “Hey NOVA…” questions stay in chat.</div>' +
       '<div class="al"><button class="btn" id="n7run">Run task</button><button class="btn" id="n7guide">Guide me (no tapping)</button><button class="btn" id="n7desc">What is on my screen?</button></div>' +
       '<div class="hint">NOVA asks before sending, paying, deleting, posting or calling. Say or tap Stop at any time. It never touches Android permission dialogs, passwords or OTPs.</div>' +
       '<div class="row"><button class="btn" id="n7close">Close</button></div></div>';
