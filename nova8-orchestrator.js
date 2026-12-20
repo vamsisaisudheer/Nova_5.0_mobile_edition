@@ -134,11 +134,18 @@
       return;
     }
     if (kind === 'pause') {
+      var beforePause = typeof a.state === 'function' ? a.state() : 'unknown';
+      if (beforePause === 'PAUSED') { say('The current task is already paused.'); return; }
+      if (!/^(?:OBSERVING|PLANNING|WAITING_FOR_CONFIRMATION|EXECUTING|VERIFYING)$/.test(beforePause)) {
+        say('There is no active task to pause.'); return;
+      }
       if (typeof a.pause === 'function') a.pause();
       say('Pause requested.');
       return;
     }
     if (kind === 'resume') {
+      var beforeResume = typeof a.state === 'function' ? a.state() : 'unknown';
+      if (beforeResume !== 'PAUSED') { say('There is no paused task to resume.'); return; }
       if (typeof a.resume === 'function') a.resume();
       say('Resume requested.');
     }
