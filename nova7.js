@@ -61,7 +61,13 @@
   function clip(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) : s; }
   function say(t, voice) { addMsg(t, 'NOVA'); if (voice) { try { speak(t); } catch (e) {} } }
   function tr(en, te) { return S.tel ? te : en; }
-  function setState(s, cur) { S.state = s; if (cur !== undefined) S.cur = cur; ui(); }
+  function setState(s, cur) {
+    S.state = s; if (cur !== undefined) S.cur = cur; ui();
+    if (window.__quiet && typeof window.__novaProgress === 'function') {
+      var progress = S.state.replace(/_/g, ' ') + (S.cur ? ' · ' + clip(S.cur, 110) : '');
+      window.__novaProgress(progress);
+    }
+  }
   function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h; }
   function sig(sn) { var a = [sn.pkg]; (sn.nodes || []).forEach(function (n) { a.push((n.t || '') + (n.d || '') + (n.f || '')); }); return hash(a.join('|')); }
   function fmt(sn) {
