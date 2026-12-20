@@ -1,6 +1,9 @@
 name: Build NOVA APK
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - nova7-deploy-test
 
 permissions:
   contents: write
