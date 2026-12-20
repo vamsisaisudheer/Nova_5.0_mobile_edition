@@ -45,6 +45,15 @@ jobs:
           grep -q "nova7.js" www/index.html || (echo "nova7.js not injected" && exit 1)
           sed -i 's|<head[^>]*>|&<script src="speech-shim.js"></script>|I' www/index.html
           grep -q "speech-shim.js" www/index.html || (echo "index.html has no head tag" && exit 1)
+          # Fail early on JavaScript syntax errors and missing NOVA 8.0 safety features.
+          node --check nova7.js
+          node --check nova7-automation.js
+          node --check nova8-orchestrator.js
+          node --check device.js
+          grep -q "textEntryMatchesGoal" nova7.js || (echo "language-preservation guard missing" && exit 1)
+          grep -q "Safe Guide blocked an action" nova7.js || (echo "Safe Guide hard block missing" && exit 1)
+          grep -q "lastActionScreen" nova7.js || (echo "repeat-action guard missing" && exit 1)
+          grep -q "nova8-orchestrator.js" www/index.html || (echo "NOVA 8 orchestrator injection missing" && exit 1)
           printf '%s\n' "self.addEventListener('install',function(){self.skipWaiting()});" "self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.map(function(c){return caches.delete(c)}))}).then(function(){return self.registration.unregister()}))});" > www/sw.js
           sed -i 's|"webDir": "docs"|"webDir": "www"|' capacitor.config.json
       - run: npm install
