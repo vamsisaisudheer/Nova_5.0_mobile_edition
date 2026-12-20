@@ -73,7 +73,7 @@
   function label(sn, i) { var n = (sn.nodes || [])[i]; return n ? [n.t, n.d, n.id].filter(Boolean).join(' ') : ''; }
 
   /* Deterministic text-entry guard: never silently translate a user's requested text. */
-  function hasTelugu(s) { return /[\\u0C00-\\u0C7F]/.test(String(s || '')); }
+  function hasTelugu(s) { return /[\u0C00-\u0C7F]/.test(String(s || '')); }
   function hasLatinWords(s) { return /[A-Za-z]{2,}/.test(String(s || '')); }
   function textEntryMatchesGoal(value, goal) {
     value = String(value == null ? '' : value).trim();
