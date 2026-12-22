@@ -337,7 +337,7 @@ T('send_whatsapp','Send a WhatsApp message to a saved contact or number.',{who:S
 T('save_contact','Save a contact name and phone number.',{name:S,number:S},['name','number']),
 T('set_phone_alarm','Set a real alarm in the phone clock app (rings even when NOVA is closed). 24-hour hour.',{hour:N,minute:N,label:S},['hour','minute']),
 T('set_schedule_alarms','Send all schedule alarms for a date to Android Clock in one batch. Daily repeat is supported; date-specific alarms are supported only for the next occurrence (today or tomorrow). Returns per-alarm dispatch status.',{date:S},[]),
-T('add_event','Add a schedule item or reminder that NOVA announces. start is local ISO time like 2026-11-24T22:00:00.',{title:S,start:S,remind_before_minutes:N},['title','start']),
+T('add_event','Add a schedule item or reminder that NOVA announces. start is local ISO time like 2026-11-24T22:00:00. repeat is once or daily; use daily only when explicitly requested.',{title:S,start:S,remind_before_minutes:N,repeat:S},['title','start']),
 T('list_events','List schedule items for a date (YYYY-MM-DD, default today).',{date:S},[]),
 T('delete_event','Delete schedule items whose title contains a keyword.',{keyword:S},['keyword']),
 T('open_external_ai','Open the ChatGPT or Gemini website with a prompt already pasted so it makes an image or PDF for the user. app is chatgpt or gemini.',{app:S,prompt:S},['app','prompt']),
