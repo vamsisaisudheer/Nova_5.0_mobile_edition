@@ -41,8 +41,8 @@ jobs:
           grep -q "device.js" www/index.html || (echo "device.js not injected" && exit 1)
           sed -i 's|</body>|<script src="nova7.js"></script></body>|I' www/index.html
           sed -i 's|</body>|<script src="nova7-automation.js"></script></body>|I' www/index.html
-          sed -i 's|</body>|<script src="nova7-pro.js"></script></body>|I' www/index.html
           sed -i 's|</body>|<script src="nova7-session.js"></script></body>|I' www/index.html
+          sed -i 's|</body>|<script src="nova7-pro.js"></script></body>|I' www/index.html
           grep -q "nova7-automation.js" www/index.html || (echo "nova7-automation.js not injected" && exit 1)
           grep -q "nova7-pro.js" www/index.html || (echo "nova7-pro.js not injected" && exit 1)
           grep -q "nova7-session.js" www/index.html || (echo "nova7-session.js not injected" && exit 1)
