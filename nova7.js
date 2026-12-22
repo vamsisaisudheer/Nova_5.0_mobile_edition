@@ -571,8 +571,11 @@
   /* Native told us screen sharing ended (user pressed Stop in the notification, idle timeout, or Android revoked it). */
   if (AG && AG.addListener) { try { AG.addListener('screenStopped', function (e) { S.startedCap = false; if (e && e.why === 'user' && ACTIVE[S.state]) stopTask(); if (ACTIVE[S.state]) say('Screen sharing stopped (' + (e && e.why || 'unknown') + ').'); }); } catch (e) {} }
 
-  /* Free the screen when NOVA closes. */
-  window.addEventListener('pagehide', function () { try { stopTask(); } catch (e) {} });
+  /* Keep the task alive when the Android activity is backgrounded. The foreground
+     MediaProjection service owns capture and exposes a persistent notification Stop
+     action; do not interpret WebView pagehide as the user's Agent Off command. */
+  window.addEventListener('pagehide', function () { try { if (S.ac && !ACTIVE[S.state]) S.ac.abort(); } catch (e) {} });
+  window.addEventListener('pageshow', function () { try { ui(); window.dispatchEvent(new CustomEvent('nova:agent-state', { detail: { state:S.state, goal:S.goal, current:S.cur, paused:S.paused, steps:S.steps, packageName:S.pkg } })); } catch (e) {} });
 
   build(); entry(); entryVoice(); ui();
   window.NovaAgent = { run: run, stop: stopTask, pause: pauseTask, resume: resumeTask, describe: describe, state: function () { return S.state; }, session: function () { return { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg, active: !!ACTIVE[S.state] }; }, version: '7.0.0' };
