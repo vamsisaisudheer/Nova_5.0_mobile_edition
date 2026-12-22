@@ -11,6 +11,7 @@
   var AG = NATIVE ? ((C.Plugins && C.Plugins.Agent) || C.registerPlugin('Agent')) : null;
   var TTS = NATIVE ? ((C.Plugins && C.Plugins.Tts) || C.registerPlugin('Tts')) : null;
   var DEV = NATIVE ? ((C.Plugins && C.Plugins.Device) || C.registerPlugin('Device')) : null;
+  var SP = NATIVE ? ((C.Plugins && C.Plugins.Speech) || C.registerPlugin('Speech')) : null;
 
   /* ---- the app speaks through the WebView's speechSynthesis (one fixed voice). Route it to the native Android voice,
           so the engine / voice / pitch chosen in NOVA Voice apply to every spoken reply. ---- */
@@ -470,7 +471,7 @@
     m.innerHTML = '<div class="dlg"><h2>NOVA AGENT 7.0</h2><div class="hint" id="n7st">Checking…</div>' +
       '<div class="al"><button class="btn" id="n7acc">Turn on screen control</button><button class="btn" id="n7overlay">Enable floating bubble</button><button class="btn" id="n7cap">Start screen sharing</button><button class="btn" id="n7capx">Stop screen sharing</button></div>' +
       '<label for="n7goal">Task</label><input id="n7goal" placeholder="e.g. open Settings and find Dark mode">' +
-      '<div class="al"><button class="btn" id="n7run">Run task</button><button class="btn" id="n7guide">Guide me (no tapping)</button><button class="btn" id="n7desc">What is on my screen?</button></div>' +
+      '<div class="al"><button class="btn" id="n7run">Run task</button><button class="btn" id="n7mic">🎙 Speak task</button><button class="btn" id="n7guide">Guide me (no tapping)</button><button class="btn" id="n7desc">What is on my screen?</button></div>' +
       '<div class="hint">NOVA asks before sending, paying, deleting, posting or calling. While screen sharing, Android shows a persistent notification with Stop; the floating bubble can be long-pressed to stop. Background continuation depends on Android battery and app restrictions. NOVA never touches Android permission dialogs, passwords or OTPs.</div>' +
       '<div class="row"><button class="btn" id="n7close">Close</button></div></div>';
     m.classList.add('show');
@@ -481,6 +482,29 @@
     $('n7cap').onclick = async function () { var r = await AG.screenStart().catch(function () { return {}; }); if (!r.ok && r.error) say('Screen sharing: ' + r.error); st(); };
     $('n7capx').onclick = function () { AG.screenStop().then(st); };
     $('n7run').onclick = function () { var g = $('n7goal').value.trim(); if (g) { m.classList.remove('show'); addMsg(g, 'YOU'); run(g, 'act'); } };
+    $('n7mic').onclick = async function () {
+      if (!SP) { say('Voice input is available in the NOVA Android app.'); return; }
+      $('n7mic').textContent = 'Listening…';
+      var langCode = (typeof cfg !== 'undefined' && /^te/i.test(cfg.lang || '')) ? 'te-IN' : 'en-IN';
+      var handles = [];
+      try {
+        handles.push(await SP.addListener('final', function (e) {
+          var v = e && e.text ? String(e.text).trim() : '';
+          if (v) $('n7goal').value = v;
+          $('n7mic').textContent = '🎙 Speak task';
+          handles.forEach(function (h) { try { h.remove(); } catch (x) {} });
+        }));
+        handles.push(await SP.addListener('error', function () {
+          $('n7mic').textContent = '🎙 Speak task';
+          handles.forEach(function (h) { try { h.remove(); } catch (x) {} });
+        }));
+        await SP.start({ lang: langCode });
+      } catch (e) {
+        $('n7mic').textContent = '🎙 Speak task';
+        handles.forEach(function (h) { try { h.remove(); } catch (x) {} });
+        say('Could not start Agent voice input: ' + (e.message || e));
+      }
+    };
     $('n7guide').onclick = function () { var g = $('n7goal').value.trim(); if (g) { m.classList.remove('show'); addMsg(g, 'YOU'); run(g, 'guide'); } };
     $('n7desc').onclick = function () { m.classList.remove('show'); describe(); };
     $('n7close').onclick = function () { m.classList.remove('show'); };
