@@ -468,15 +468,16 @@
     var m = $('n7panel');
     if (!m) { m = document.createElement('div'); m.className = 'modal'; m.id = 'n7panel'; document.body.appendChild(m); m.addEventListener('click', function (e) { if (e.target === m) m.classList.remove('show'); }); }
     m.innerHTML = '<div class="dlg"><h2>NOVA AGENT 7.0</h2><div class="hint" id="n7st">Checking…</div>' +
-      '<div class="al"><button class="btn" id="n7acc">Turn on screen control</button><button class="btn" id="n7cap">Start screen sharing</button><button class="btn" id="n7capx">Stop screen sharing</button></div>' +
+      '<div class="al"><button class="btn" id="n7acc">Turn on screen control</button><button class="btn" id="n7overlay">Enable floating bubble</button><button class="btn" id="n7cap">Start screen sharing</button><button class="btn" id="n7capx">Stop screen sharing</button></div>' +
       '<label for="n7goal">Task</label><input id="n7goal" placeholder="e.g. open Settings and find Dark mode">' +
       '<div class="al"><button class="btn" id="n7run">Run task</button><button class="btn" id="n7guide">Guide me (no tapping)</button><button class="btn" id="n7desc">What is on my screen?</button></div>' +
-      '<div class="hint">NOVA asks before sending, paying, deleting, posting or calling. Say or tap Stop at any time. It never touches Android permission dialogs, passwords or OTPs.</div>' +
+      '<div class="hint">NOVA asks before sending, paying, deleting, posting or calling. While screen sharing, Android shows a persistent notification with Stop; the floating bubble can be long-pressed to stop. Background continuation depends on Android battery and app restrictions. NOVA never touches Android permission dialogs, passwords or OTPs.</div>' +
       '<div class="row"><button class="btn" id="n7close">Close</button></div></div>';
     m.classList.add('show');
-    function st() { AG.status().then(function (s) { $('n7st').textContent = (s.acc ? '✅ Screen control ON' : '❌ Screen control OFF') + '  ·  ' + (s.capturing ? '✅ Screen sharing ON' : 'Screen sharing OFF'); }).catch(function () { $('n7st').textContent = 'Works only in the NOVA Android app.'; }); }
+    function st() { AG.status().then(function (s) { $('n7st').textContent = (s.acc ? '✅ Screen control ON' : '❌ Screen control OFF') + '  ·  ' + (s.capturing ? '✅ Screen sharing ON' : 'Screen sharing OFF') + '  ·  ' + (s.overlay ? '✅ Floating bubble allowed' : '⚠ Allow floating bubble'); }).catch(function () { $('n7st').textContent = 'Works only in the NOVA Android app.'; }); }
     st();
     $('n7acc').onclick = function () { try { DEV.openAccessibilitySettings(); } catch (e) {} };
+    $('n7overlay').onclick = function () { AG.requestOverlayPermission().then(function () { setTimeout(st, 700); }).catch(function (e) { say('Floating bubble permission: ' + (e.message || e)); }); };
     $('n7cap').onclick = async function () { var r = await AG.screenStart().catch(function () { return {}; }); if (!r.ok && r.error) say('Screen sharing: ' + r.error); st(); };
     $('n7capx').onclick = function () { AG.screenStop().then(st); };
     $('n7run').onclick = function () { var g = $('n7goal').value.trim(); if (g) { m.classList.remove('show'); addMsg(g, 'YOU'); run(g, 'act'); } };
