@@ -602,7 +602,7 @@
   }
 
   /* Native told us screen sharing ended (user pressed Stop in the notification, idle timeout, or Android revoked it). */
-  if (AG && AG.addListener) { try { AG.addListener('screenStopped', function (e) { S.startedCap = false; if (e && e.why === 'user' && ACTIVE[S.state]) stopTask(); else if (!ACTIVE[S.state]) { S.cancel = false; setState('IDLE', ''); } if (ACTIVE[S.state]) say('Screen sharing stopped (' + (e && e.why || 'unknown') + ').'); }); } catch (e) {} }
+  if (AG && AG.addListener) { try { AG.addListener('screenStopped', function (e) { S.startedCap = false; if (ACTIVE[S.state]) { stopTask(); say('Screen sharing stopped (' + (e && e.why || 'unknown') + '). Agent task cancelled for safety.'); } else { S.cancel = false; setState('IDLE', ''); } }); } catch (e) {} }
 
   /* Keep the task alive when the Android activity is backgrounded. The foreground
      MediaProjection service owns capture and exposes a persistent notification Stop
