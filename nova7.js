@@ -331,6 +331,13 @@
     try { S.ac && S.ac.abort(); } catch (e) {}
     endConfirm(false);
   }
+  function agentOff() {
+    var wasActive = !!ACTIVE[S.state];
+    stopTask();
+    try { if (AG) { AG.setStop({ stop: true }); AG.screenStop(); } } catch (e) {}
+    S.startedCap = false;
+    if (!wasActive) { S.cancel = false; setState('IDLE', ''); }
+  }
   function pauseTask() { if (ACTIVE[S.state]) { S.paused = true; setState('PAUSED', tr('Paused', 'పాజ్ చేశాను')); say(tr('Paused. Say continue when ready.', 'పాజ్ చేశాను. సిద్ధమైతే కొనసాగించు అనండి.')); } }
   function resumeTask() { if (S.paused) { S.paused = false; setState('OBSERVING', tr('Resuming', 'కొనసాగిస్తున్నాను')); } }
 
@@ -382,7 +389,7 @@
   }
 
   /* ------------------------------------------------------------ text / voice interception (same path voice already uses) */
-  var STOP = /^(stop( nova)?|స్టాప్( అయిపో)?|ఆగిపో|cancel|abort|ఆపు|ఆపేయి|ఆపండి|వద్దు|నిలిపివేయి)[\s.!]*$/i;
+  var STOP = /^(stop( nova)?|agent off|turn off agent|స్టాప్( అయిపో)?|ఆగిపో|cancel|abort|ఆపు|ఆపేయి|ఆపండి|వద్దు|నిలిపివేయి|ఏజెంట్ ఆఫ్|ఏజెంట్ ఆపు)[\s.!]*$/i;
   var PAUSE = /^(pause|hold on|ఆగు|ఆగండి|పాజ్)[\s.!]*$/i;
   var RESUME = /^(resume|continue|go on|కొనసాగించు|కొనసాగించండి|కంటిన్యూ)[\s.!]*$/i;
   var YES = /^(yes|yeah|yep|ok|okay|sure|do it|go ahead|confirm|అవును|సరే|చెయ్యి|చేయి|అలాగే)[\s.!]*$/i;
@@ -398,7 +405,7 @@
     if (ACTIVE[S.state]) {
       addMsg(t, 'YOU');
       if (S.confirmRes) { if (YES.test(t)) { endConfirm(true); return true; } if (NO.test(t)) { endConfirm(false); return true; } }
-      if (STOP.test(t)) { stopTask(); return true; }
+      if (STOP.test(t)) { agentOff(); return true; }
       if (PAUSE.test(t)) { pauseTask(); return true; }
       if (RESUME.test(t)) { resumeTask(); return true; }
       if (ALOUD.test(t)) { S.aloud = !S.aloud; say(S.aloud ? tr('I will read my steps aloud.', 'స్టెప్స్ గట్టిగా చెబుతాను.') : tr('Silent progress.', 'నిశ్శబ్దంగా చేస్తాను.')); return true; }
@@ -408,7 +415,7 @@
     }
     var sharing = false;
     try { sharing = !!(AG && (await AG.status()).capturing); } catch (e) {}
-    if (/^(full[ \u200c]?stop|ఫుల్[ \u200c]?స్టాప్|stop( nova)?|స్టాప్( అయిపో)?|ఆగిపో)[\s.!]*$/i.test(t)) { addMsg(t, 'YOU'); if (sharing) AG.screenStop(); return true; }
+    if (/^(full[ \\u200c]?stop|ఫుల్[ \\u200c]?స్టాప్|stop( nova)?|agent off|turn off agent|స్టాప్( అయిపో)?|ఆగిపో|ఏజెంట్ ఆఫ్|ఏజెంట్ ఆపు)[\\s.!]*$/i.test(t)) { addMsg(t, 'YOU'); agentOff(); return true; }
     if (DESC.test(t) || (SCR.test(t) && SCRV.test(t))) { addMsg(t, 'YOU'); S.tel = lang(t); if (sharing) askScreen(t); else describe(); return true; }
     var m = t.match(START);
     if (m) { addMsg(t, 'YOU'); run(m[1].trim() || 'Complete the task that is visible on the current screen.', 'act'); return true; }
@@ -469,7 +476,7 @@
     var m = $('n7panel');
     if (!m) { m = document.createElement('div'); m.className = 'modal'; m.id = 'n7panel'; document.body.appendChild(m); m.addEventListener('click', function (e) { if (e.target === m) m.classList.remove('show'); }); }
     m.innerHTML = '<div class="dlg"><h2>NOVA AGENT 7.0</h2><div class="hint" id="n7st">Checking…</div>' +
-      '<div class="al"><button class="btn" id="n7acc">Turn on screen control</button><button class="btn" id="n7overlay">Enable floating bubble</button><button class="btn" id="n7cap">Start screen sharing</button><button class="btn" id="n7capx">Stop screen sharing</button></div>' +
+      '<div class="al"><button class="btn" id="n7acc">Turn on screen control</button><button class="btn" id="n7overlay">Enable floating bubble</button><button class="btn" id="n7cap">Start screen sharing</button><button class="btn" id="n7capx">Stop screen sharing</button><button class="btn" id="n7off">Agent Off</button></div>' +
       '<label for="n7goal">Task</label><input id="n7goal" placeholder="e.g. open Settings and find Dark mode">' +
       '<div class="al"><button class="btn" id="n7run">Run task</button><button class="btn" id="n7mic">🎙 Speak task</button><button class="btn" id="n7guide">Guide me (no tapping)</button><button class="btn" id="n7desc">What is on my screen?</button></div>' +
       '<div class="hint">NOVA asks before sending, paying, deleting, posting or calling. While screen sharing, Android shows a persistent notification with Stop; the floating bubble can be long-pressed to stop. Background continuation depends on Android battery and app restrictions. NOVA never touches Android permission dialogs, passwords or OTPs.</div>' +
@@ -481,6 +488,7 @@
     $('n7overlay').onclick = function () { AG.requestOverlayPermission().then(function () { setTimeout(st, 700); }).catch(function (e) { say('Floating bubble permission: ' + (e.message || e)); }); };
     $('n7cap').onclick = async function () { var r = await AG.screenStart().catch(function () { return {}; }); if (!r.ok && r.error) say('Screen sharing: ' + r.error); st(); };
     $('n7capx').onclick = function () { AG.screenStop().then(st); };
+    $('n7off').onclick = function () { agentOff(); m.classList.remove('show'); setTimeout(st, 500); };
     $('n7run').onclick = function () { var g = $('n7goal').value.trim(); if (g) { m.classList.remove('show'); addMsg(g, 'YOU'); run(g, 'act'); } };
     $('n7mic').onclick = async function () {
       if (!SP) { say('Voice input is available in the NOVA Android app.'); return; }
@@ -594,7 +602,7 @@
   }
 
   /* Native told us screen sharing ended (user pressed Stop in the notification, idle timeout, or Android revoked it). */
-  if (AG && AG.addListener) { try { AG.addListener('screenStopped', function (e) { S.startedCap = false; if (e && e.why === 'user' && ACTIVE[S.state]) stopTask(); if (ACTIVE[S.state]) say('Screen sharing stopped (' + (e && e.why || 'unknown') + ').'); }); } catch (e) {} }
+  if (AG && AG.addListener) { try { AG.addListener('screenStopped', function (e) { S.startedCap = false; if (e && e.why === 'user' && ACTIVE[S.state]) stopTask(); else if (!ACTIVE[S.state]) { S.cancel = false; setState('IDLE', ''); } if (ACTIVE[S.state]) say('Screen sharing stopped (' + (e && e.why || 'unknown') + ').'); }); } catch (e) {} }
 
   /* Keep the task alive when the Android activity is backgrounded. The foreground
      MediaProjection service owns capture and exposes a persistent notification Stop
@@ -603,5 +611,5 @@
   window.addEventListener('pageshow', function () { try { ui(); window.dispatchEvent(new CustomEvent('nova:agent-state', { detail: { state:S.state, goal:S.goal, current:S.cur, paused:S.paused, steps:S.steps, packageName:S.pkg } })); } catch (e) {} });
 
   build(); entry(); entryVoice(); ui();
-  window.NovaAgent = { run: run, stop: stopTask, pause: pauseTask, resume: resumeTask, describe: describe, state: function () { return S.state; }, session: function () { return { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg, active: !!ACTIVE[S.state] }; }, version: '7.0.0' };
+  window.NovaAgent = { run: run, stop: agentOff, off: agentOff, pause: pauseTask, resume: resumeTask, describe: describe, state: function () { return S.state; }, session: function () { return { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg, active: !!ACTIVE[S.state] }; }, version: '7.0.0' };
 })();
