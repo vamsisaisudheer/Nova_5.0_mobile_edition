@@ -1,6 +1,9 @@
-name: Build NOVA APK
+name: Build NOVA 7.0 PRO PRO APK
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - nova-7.0-pro-development
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -72,8 +75,8 @@ jobs:
           sed -i 's|</application>|<service android:name=".NovaNotifService" android:exported="true" android:label="NOVA" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service></application>|' $M
           grep -q "NovaNotifService" $M || (echo "notif service missing" && exit 1)
           S=android/app/src/main/res/values/strings.xml
-          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">NOVA 7.0</string>|; s|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">NOVA 7.0</string>|' $S
-          grep -q "NOVA 7.0" $S || (echo "app name not set" && exit 1)
+          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">NOVA 7.0 PRO</string>|; s|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">NOVA 7.0 PRO</string>|' $S
+          grep -q "NOVA 7.0 PRO" $S || (echo "app name not set" && exit 1)
       - name: Add native app-list plugin
         run: |
           D=android/app/src/main/java/com/nova/assistant
@@ -2694,7 +2697,7 @@ jobs:
           public class NovaAdmin extends DeviceAdminReceiver {
           }
           JAVAEOF
-      - name: NOVA 7.0 agent native layer
+      - name: NOVA 7.0 PRO agent native layer
         run: |
           D=android/app/src/main/java/com/nova/assistant
           M=android/app/src/main/AndroidManifest.xml
@@ -2716,7 +2719,7 @@ jobs:
           import org.json.JSONObject;
           import java.util.ArrayList;
 
-          /* NOVA 7.0 general, task-scoped accessibility engine.
+          /* NOVA 7.0 PRO general, task-scoped accessibility engine.
              Tree first: snapshot() lists visible, useful nodes; act() works on node indexes from the LAST snapshot.
              Coordinates are only a fallback. Passwords are never read or typed. Android permission and installer
              dialogs are never touched. Every result says whether Android accepted the action. */
@@ -3077,7 +3080,7 @@ jobs:
           import java.io.ByteArrayOutputStream;
           import java.nio.ByteBuffer;
 
-          /* NOVA 7.0 screen sharing. Started only after the user accepts Android's capture dialog.
+          /* NOVA 7.0 PRO screen sharing. Started only after the user accepts Android's capture dialog.
              Shows a permanent notification with a Stop button. Frames are produced ONLY while a screenshot is
              being taken (the virtual display surface is detached otherwise), so idle cost is near zero.
              The session ends by itself after IDLE_MS without use. */
@@ -3296,7 +3299,7 @@ jobs:
           import com.getcapacitor.annotation.CapacitorPlugin;
           import org.json.JSONObject;
 
-          /* NOVA 7.0 bridge between the WebView agent engine and the native layer. */
+          /* NOVA 7.0 PRO bridge between the WebView agent engine and the native layer. */
           @CapacitorPlugin(name = "Agent")
           public class AgentPlugin extends Plugin {
               private static volatile AgentPlugin inst;
