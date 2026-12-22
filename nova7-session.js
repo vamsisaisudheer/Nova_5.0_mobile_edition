@@ -30,5 +30,6 @@
  window.addEventListener('nova:agent-state',function(e){render(e.detail);});
  function boot(){var a=agent();if(a&&a.session)render(a.session());}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+ window.addEventListener('pageshow',boot);
  window.NovaAgentHUD={refresh:boot,hide:function(){if(root)root.style.display='none';}};
 })();
