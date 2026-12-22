@@ -3202,7 +3202,7 @@ jobs:
                       if (NovaWakeService.inst == null) { ContextCompat.startForegroundService(this, new Intent(this, NovaWakeService.class)); startedWake = true; }
                       float d = getResources().getDisplayMetrics().density;
                       android.widget.TextView t = new android.widget.TextView(this);
-                      t.setText("NOVA\\nLIVE"); t.setTextSize(11); t.setTextColor(0xFF00E5FF); t.setGravity(android.view.Gravity.CENTER);
+                      t.setText("NOVA\nLIVE"); t.setTextSize(11); t.setTextColor(0xFF00E5FF); t.setGravity(android.view.Gravity.CENTER);
                       t.setContentDescription("NOVA floating control. Tap to open voice controls. Long press to stop screen sharing and Agent.");
                       android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
                       g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0xF2101A26); g.setStroke((int) (2 * d), 0xFF00E5FF);
@@ -3231,7 +3231,7 @@ jobs:
                           else if ("COMPLETED".equals(state)) shortState = "DONE";
                           else if ("FAILED".equals(state)) shortState = "ERROR";
                           else if ("CANCELLED".equals(state)) shortState = "STOPPED";
-                          ((android.widget.TextView) s.bubble).setText("NOVA\\n" + shortState);
+                          ((android.widget.TextView) s.bubble).setText("NOVA\n" + shortState);
                           s.bubble.setContentDescription("NOVA Agent " + shortState + ". " + (task == null ? "" : task) + ". Tap to open NOVA. Long press to stop.");
                       }
                   });
