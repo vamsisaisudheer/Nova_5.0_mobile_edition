@@ -3338,10 +3338,26 @@ jobs:
                   JSObject o = new JSObject();
                   o.put("acc", NovaAccessibility.inst != null);
                   o.put("capturing", NovaProjectionService.active);
+                  o.put("overlay", Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(getContext()));
                   o.put("sdk", Build.VERSION.SDK_INT);
                   o.put("fg", NovaAgentCore.fgPkg());
                   o.put("evt", NovaAccessibility.evtCount);
                   call.resolve(o);
+              }
+
+              @PluginMethod
+              public void requestOverlayPermission(PluginCall call) {
+                  try {
+                      if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(getContext())) {
+                          Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                              android.net.Uri.parse("package:" + getContext().getPackageName()));
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          getContext().startActivity(i);
+                      }
+                      JSObject o = new JSObject();
+                      o.put("granted", Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(getContext()));
+                      call.resolve(o);
+                  } catch (Exception e) { call.reject("overlay_settings: " + e.getMessage()); }
               }
 
               /* Clear (false) or raise (true) the hard stop flag that aborts native actions in flight. */
