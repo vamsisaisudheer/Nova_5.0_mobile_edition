@@ -318,7 +318,8 @@
   async function finish(state, msg) {
     endConfirm(false);
     try { await AG.setStop({ stop: false }); } catch (e) {}
-    if (S.startedCap) { try { await AG.screenStop(); } catch (e) {} S.startedCap = false; }
+    /* Keep the explicitly granted foreground Agent session available after a task. Agent Off or Android's visible Stop control ends it. */
+    if (S.startedCap && state === 'CANCELLED') { try { await AG.screenStop(); } catch (e) {} S.startedCap = false; }
     setState(state, '');
     if (msg) say(msg, true);
     S.hist = S.hist.slice(-30);
@@ -611,5 +612,5 @@
   window.addEventListener('pageshow', function () { try { ui(); window.dispatchEvent(new CustomEvent('nova:agent-state', { detail: { state:S.state, goal:S.goal, current:S.cur, paused:S.paused, steps:S.steps, packageName:S.pkg } })); } catch (e) {} });
 
   build(); entry(); entryVoice(); ui();
-  window.NovaAgent = { run: run, stop: agentOff, off: agentOff, pause: pauseTask, resume: resumeTask, describe: describe, state: function () { return S.state; }, session: function () { return { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg, active: !!ACTIVE[S.state] }; }, version: '7.0.0' };
+  window.NovaAgent = { run: run, stop: agentOff, off: agentOff, open: panel, pause: pauseTask, resume: resumeTask, describe: describe, state: function () { return S.state; }, session: function () { return { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg, active: !!ACTIVE[S.state] }; }, version: '7.0.0' };
 })();
