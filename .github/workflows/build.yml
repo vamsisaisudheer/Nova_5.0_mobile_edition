@@ -1,9 +1,6 @@
 name: Build NOVA 7.0 PRO APK
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - nova-7.0-pro-development
 jobs:
   build:
     runs-on: ubuntu-latest
