@@ -62,7 +62,7 @@
   function clip(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) : s; }
   function say(t, voice) { addMsg(t, 'NOVA'); if (voice) { try { speak(t); } catch (e) {} } }
   function tr(en, te) { return S.tel ? te : en; }
-  function setState(s, cur) { S.state = s; if (cur !== undefined) S.cur = cur; ui(); try { window.dispatchEvent(new CustomEvent('nova:agent-state', { detail: { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg } })); } catch (e) {} }
+  function setState(s, cur) { S.state = s; if (cur !== undefined) S.cur = cur; ui(); try { window.dispatchEvent(new CustomEvent('nova:agent-state', { detail: { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg } })); } catch (e) {} try { if (AG && AG.setOverlayStatus) AG.setOverlayStatus({ state: S.state, task: S.cur || S.goal || '' }); } catch (e) {} }
   function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h; }
   function sig(sn) { var a = [sn.pkg]; (sn.nodes || []).forEach(function (n) { a.push((n.t || '') + (n.d || '') + (n.f || '')); }); return hash(a.join('|')); }
   function fmt(sn) {
