@@ -2574,6 +2574,8 @@ jobs:
                           .putExtra(AlarmClock.EXTRA_HOUR, call.getInt("hour", 7))
                           .putExtra(AlarmClock.EXTRA_MINUTES, call.getInt("minute", 0))
                           .putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("label", "NOVA"))
+                          .putExtra(AlarmClock.EXTRA_VIBRATE, true)
+                          .putExtra(AlarmClock.EXTRA_RINGTONE, android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI)
                           .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                       if (i.resolveActivity(getContext().getPackageManager()) == null) { call.reject("no-clock-app"); return; }
