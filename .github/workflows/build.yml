@@ -1583,8 +1583,18 @@ jobs:
                           Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                           i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                           i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                          i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+                          if (Build.VERSION.SDK_INT >= 33) {
+                              ArrayList<String> allowed = new ArrayList<String>();
+                              allowed.add("te-IN");
+                              allowed.add("en-IN");
+                              i.putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true);
+                              i.putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", allowed);
+                              i.putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "high_precision");
+                              i.putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", allowed);
+                          }
                           i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                          i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                          i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
                           i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
                           i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
                           i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L);
