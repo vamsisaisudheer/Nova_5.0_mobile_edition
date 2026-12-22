@@ -19,11 +19,11 @@
     if (!agent || typeof agent.run !== 'function') {
       throw new Error('NOVA Agent is not ready. Check that nova7.js loaded successfully.');
     }
-    if (task && typeof task === 'string') {
-      // Existing agent accepts user tasks through its own UI/command pipeline.
-      if (typeof window.send === 'function') return window.send(task);
+    if (typeof task !== 'string' || !task.trim()) {
+      throw new Error('Please provide a task for NOVA Agent.');
     }
-    return agent.run();
+    // Call the Agent directly; normal chat remains independent.
+    return agent.run(task.trim(), 'act');
   }
 
   async function checkForUpdates() {
