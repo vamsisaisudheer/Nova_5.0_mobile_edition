@@ -719,7 +719,6 @@ jobs:
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.Plugin;
-          import android.provider.AlarmClock;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.CapacitorPlugin;
@@ -2617,8 +2616,10 @@ jobs:
                               h.postDelayed(dispatch[0], 650);
                               return;
                           }
-                          int hour = Math.max(0, Math.min(23, a.optInt("hour", -1)));
-                          int minute = Math.max(0, Math.min(59, a.optInt("minute", -1)));
+                          int rawHour = a.optInt("hour", -1);
+                          int rawMinute = a.optInt("minute", -1);
+                          int hour = rawHour;
+                          int minute = rawMinute;
                           String label = a.optString("label", "NOVA alarm");
                           try {
                               Intent intent = new Intent(AlarmClock.ACTION_SET_ALARM)
@@ -2634,7 +2635,7 @@ jobs:
                                   for (int d = 1; d <= 7; d++) days.add(d);
                                   intent.putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS, days);
                               }
-                              if (hour < 0 || minute < 0 || intent.resolveActivity(getContext().getPackageManager()) == null) {
+                              if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || intent.resolveActivity(getContext().getPackageManager()) == null) {
                                   item.put("dispatched", false); item.put("reason", "no-clock-app-or-invalid-time");
                               } else {
                                   getContext().startActivity(intent);
