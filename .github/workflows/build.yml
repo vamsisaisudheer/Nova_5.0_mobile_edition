@@ -3274,11 +3274,12 @@ jobs:
                       return;
                   }
                   try {
-                      /* The Agent bubble must not start the microphone. Tap opens NOVA; voice is user-initiated. */
+                      /* Screen Share explicitly starts the background Hey NOVA voice session too.
+                         Android microphone permission and foreground-service rules remain authoritative. */
                       float d = getResources().getDisplayMetrics().density;
                       android.widget.TextView t = new android.widget.TextView(this);
-                      t.setText("NOVA\nLIVE"); t.setTextSize(11); t.setTextColor(0xFF00E5FF); t.setGravity(android.view.Gravity.CENTER);
-                      t.setContentDescription("NOVA floating control. Tap to open voice controls. Long press to stop screen sharing and Agent.");
+                      t.setText("NOVA 🎙\nLIVE"); t.setTextSize(11); t.setTextColor(0xFF00E5FF); t.setGravity(android.view.Gravity.CENTER);
+                      t.setContentDescription("NOVA screen share and background microphone are active. Tap to open Agent controls. Long press to stop both.");
                       android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
                       g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0xF2101A26); g.setStroke((int) (2 * d), 0xFF00E5FF);
                       t.setBackground(g);
@@ -3289,7 +3290,18 @@ jobs:
                       t.setOnLongClickListener(new android.view.View.OnLongClickListener() { public boolean onLongClick(android.view.View v) { if (NovaWakeService.inst != null) NovaWakeService.inst.stopAll("stop"); else cleanup("user"); return true; } });
                       ((WindowManager) getSystemService(Context.WINDOW_SERVICE)).addView(t, lp);
                       bubble = t;
-                      /* Do not auto-open the microphone when Agent starts. User taps the bubble to speak. */
+                      if (NovaWakeService.inst == null) {
+                          if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                              try {
+                                  Intent wake = new Intent(this, NovaWakeService.class);
+                                  wake.putExtra("lang", getSharedPreferences("nova_wake", 0).getString("lang", "te-IN"));
+                                  androidx.core.content.ContextCompat.startForegroundService(this, wake);
+                                  startedWake = true;
+                              } catch (Exception e) { lastErr = "wake_service " + e.getMessage(); }
+                          } else {
+                              android.widget.Toast.makeText(this, "NOVA: allow Microphone permission to enable background Hey NOVA", android.widget.Toast.LENGTH_LONG).show();
+                          }
+                      }
                   } catch (Exception e) { lastErr = "bubble " + e.getMessage(); }
               }
               
@@ -3306,8 +3318,8 @@ jobs:
                           else if ("COMPLETED".equals(state)) shortState = "DONE";
                           else if ("FAILED".equals(state)) shortState = "ERROR";
                           else if ("CANCELLED".equals(state)) shortState = "STOPPED";
-                          ((android.widget.TextView) s.bubble).setText("NOVA\n" + shortState);
-                          s.bubble.setContentDescription("NOVA Agent " + shortState + ". " + (task == null ? "" : task) + ". Tap to open NOVA. Long press to stop.");
+                          ((android.widget.TextView) s.bubble).setText("NOVA 🎙\n" + shortState);
+                          s.bubble.setContentDescription("NOVA background microphone and Agent " + shortState + ". " + (task == null ? "" : task) + ". Tap to open NOVA controls. Long press to stop screen sharing and microphone.");
                       }
                   });
               }
