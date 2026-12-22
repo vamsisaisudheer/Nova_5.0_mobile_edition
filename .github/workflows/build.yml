@@ -3203,6 +3203,7 @@ jobs:
                       float d = getResources().getDisplayMetrics().density;
                       android.widget.TextView t = new android.widget.TextView(this);
                       t.setText("N"); t.setTextSize(22); t.setTextColor(0xFF00E5FF); t.setGravity(android.view.Gravity.CENTER);
+                      t.setContentDescription("NOVA floating control. Tap to open voice controls. Long press to stop screen sharing and Agent.");
                       android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
                       g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0xF2101A26); g.setStroke((int) (2 * d), 0xFF00E5FF);
                       t.setBackground(g);
@@ -3213,7 +3214,7 @@ jobs:
                       t.setOnLongClickListener(new android.view.View.OnLongClickListener() { public boolean onLongClick(android.view.View v) { if (NovaWakeService.inst != null) NovaWakeService.inst.stopAll("stop"); else cleanup("user"); return true; } });
                       ((WindowManager) getSystemService(Context.WINDOW_SERVICE)).addView(t, lp);
                       bubble = t;
-                      main.postDelayed(new Runnable() { public void run() { if (active && NovaWakeService.inst != null) NovaWakeService.inst.tap(); } }, 900);
+                      /* Do not auto-open the microphone when Agent starts. User taps the bubble to speak. */
                   } catch (Exception e) { lastErr = "bubble " + e.getMessage(); }
               }
               
