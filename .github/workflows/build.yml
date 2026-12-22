@@ -33,6 +33,8 @@ jobs:
           cp nova7.js www/nova7.js
           test -f nova7-automation.js || (echo "nova7-automation.js is missing from the repo root" && exit 1)
           cp nova7-automation.js www/nova7-automation.js
+          test -f nova7-pro.js || (echo "nova7-pro.js is missing" && exit 1)
+          cp nova7-pro.js www/nova7-pro.js
           cp themes.json www/themes.json 2>/dev/null || true
           grep -qi "</body>" www/index.html || (echo "index.html has no closing body tag" && exit 1)
           sed -i 's|</body>|<script src="launcher.js"></script></body>|I' www/index.html
@@ -40,7 +42,9 @@ jobs:
           grep -q "device.js" www/index.html || (echo "device.js not injected" && exit 1)
           sed -i 's|</body>|<script src="nova7.js"></script></body>|I' www/index.html
           sed -i 's|</body>|<script src="nova7-automation.js"></script></body>|I' www/index.html
+          sed -i 's|</body>|<script src="nova7-pro.js"></script></body>|I' www/index.html
           grep -q "nova7-automation.js" www/index.html || (echo "nova7-automation.js not injected" && exit 1)
+          grep -q "nova7-pro.js" www/index.html || (echo "nova7-pro.js not injected" && exit 1)
           grep -q "nova7.js" www/index.html || (echo "nova7.js not injected" && exit 1)
           sed -i 's|<head[^>]*>|&<script src="speech-shim.js"></script>|I' www/index.html
           grep -q "speech-shim.js" www/index.html || (echo "index.html has no head tag" && exit 1)
