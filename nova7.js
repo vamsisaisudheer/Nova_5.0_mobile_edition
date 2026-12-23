@@ -611,6 +611,24 @@
   window.addEventListener('pagehide', function () { try { if (S.ac && !ACTIVE[S.state]) S.ac.abort(); } catch (e) {} });
   window.addEventListener('pageshow', function () { try { ui(); window.dispatchEvent(new CustomEvent('nova:agent-state', { detail: { state:S.state, goal:S.goal, current:S.cur, paused:S.paused, steps:S.steps, packageName:S.pkg } })); } catch (e) {} });
 
-  build(); entry(); entryVoice(); ui();
+  build(); entryVoice(); ui();
+  /* Single entry for the assistant bar: phone tasks and screen questions go to the agent, the rest to chat. */
+  var lastReply = null;
+  if (typeof window.addMsg === 'function') {
+    var baseAdd = window.addMsg;
+    window.addMsg = function (text, who, cls) { var el = baseAdd.apply(this, arguments); if (who !== 'YOU') lastReply = el; return el; };
+  }
+  window.__novaPoll = function () {
+    var s = window.speechSynthesis;
+    return { t: lastReply ? lastReply.textContent : '', busy: !!(s && (s.speaking || s.pending)) };
+  };
+  window.__novaAssist = function (c) {
+    lastReply = null;
+    var t = String(c).toLowerCase();
+    if (ACTIVE[S.state] && /^(stop|cancel|ఆపు|ఆపేయి)/.test(t)) { agentOff(); return 'agent'; }
+    if (ACTIVE[S.state] || /screen|స్క్రీన్|scroll|స్క్రోల్|\btap\b|click|క్లిక్| and |తెరిచి|ఓపెన్ చేసి|పంపు|పంపించు|\bsend\b|search (in|on)|లో వెతుకు/.test(t)) { run(c); return 'agent'; }
+    if (window.__novaCmd) window.__novaCmd(c, 0, false);
+    return 'chat';
+  };
   window.NovaAgent = { run: run, stop: agentOff, off: agentOff, open: panel, pause: pauseTask, resume: resumeTask, describe: describe, state: function () { return S.state; }, session: function () { return { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg, active: !!ACTIVE[S.state] }; }, version: '7.0.0' };
 })();
