@@ -350,10 +350,6 @@ public class NovaAssistActivity extends Activity {
         engine = null;
     }
 
-    private void paintShare() {
-        shareBtn.setBackground(round(share ? 0xFFE5484D : 0xEE33343A, 30));
-        header.setText(share ? "✦ Nova Live • Sharing screen" : "✦ Nova AI • Live Voice");
-    }
 
     /* Captures the app underneath through the accessibility service: no dialog, NOVA never comes forward. */
     private void capture(final android.graphics.RectF part, final boolean hide, final java.util.function.Consumer<String> done) {
