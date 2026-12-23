@@ -29,6 +29,7 @@ public class NovaAssistActivity extends Activity {
     private boolean live, share, paused;
     private TextView shareBtn, pauseBtn, closeBtn, header;
     private View barBox;
+    private TextView sharePill;
     private android.webkit.WebView engine;
 
     private final Runnable poll = new Runnable() {
@@ -73,7 +74,7 @@ public class NovaAssistActivity extends Activity {
         super.onCreate(b);
         FrameLayout root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
-        root.setOnClickListener(v -> finish());
+        root.setOnClickListener(v -> { if (live) minimize(); else finish(); });
 
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -126,11 +127,11 @@ public class NovaAssistActivity extends Activity {
         pauseBtn = button("🎤", v -> {
             paused = !paused;
             pauseBtn.setText(paused ? "▶" : "🎤");
-            if (engine != null) { engine.evaluateJavascript("paused=" + paused, null); return; }
+            if (engine != null) { engine.evaluateJavascript("mute(" + paused + ")", null); return; }
             if (paused) { handler.removeCallbacksAndMessages(null); if (rec != null) rec.cancel(); }
             else listen();
         });
-        closeBtn = button("✕", v -> finish());
+        closeBtn = button("✕", v -> { stopWake(); finish(); });
         for (TextView t : new TextView[]{shareBtn, pauseBtn, closeBtn}) {
             t.setBackground(round(0xEE33343A, 30));
             t.setGravity(Gravity.CENTER);
@@ -182,20 +183,113 @@ public class NovaAssistActivity extends Activity {
         root.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
 
+        removeBall();
+        if (getIntent().getBooleanExtra("live", false)) {
+            final boolean again = getIntent().getBooleanExtra("share", false);
+            handler.post(() -> startLive(again));
+        }
         panel.setTranslationY(dp(200));
         panel.animate().translationY(0).setDuration(220).start();
 
         if (NovaWakeService.inst != null) NovaWakeService.inst.setPaused(true);
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) handler.postDelayed(() -> listen(), 700);
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) handler.postDelayed(() -> { if (!live) listen(); }, 700);
         else requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 1);
     }
 
     private void startLive(boolean screenOn) {
-        live = true; share = screenOn; paused = false; tries = 0;
+        live = true; paused = false; share = screenOn;
+        handler.removeCallbacksAndMessages(null);
+        FrameLayout root = (FrameLayout) panel.getParent();
+        while (panel.getChildAt(0) instanceof TextView) panel.removeViewAt(0);
+        panel.removeView(reply);
         barBox.setVisibility(View.GONE);
-        for (View v : new View[]{header, shareBtn, pauseBtn, closeBtn}) v.setVisibility(View.VISIBLE);
+
+        sharePill = button("🖵  Screen Sharing • Nova AI", null);
+        sharePill.setBackground(round(0xEE33343A, 24));
+        FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        top.topMargin = dp(8);
+        root.addView(sharePill, top);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(0xF22B2C31, 28));
+        card.setPadding(dp(8), dp(8), dp(8), dp(10));
+        header = button("✦ Nova AI  •  Live Voice", null);
+        card.addView(header);
+        reply.setBackground(null);
+        reply.setTextSize(18);
+        reply.setText("…");
+        reply.setVisibility(View.VISIBLE);
+        card.addView(reply);
+
+        final android.graphics.Paint ink = new android.graphics.Paint(1);
+        ink.setColor(0xFFCCCCD4);
+        ink.setStrokeWidth(dp(2));
+        View wave = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                double t = paused ? 0 : System.currentTimeMillis() / 140.0;
+                for (int n = 0; n < 18; n++) {
+                    float x = dp(6) + n * dp(4), half = dp(2) + (paused ? 0 : (float) Math.abs(Math.sin(t + n * 0.7)) * dp(8));
+                    c.drawLine(x, getHeight() / 2f - half, x, getHeight() / 2f + half, ink);
+                }
+                postInvalidateDelayed(60);
+            }
+        };
+        card.addView(wave, new LinearLayout.LayoutParams(dp(90), dp(28)));
+
+        LinearLayout row = new LinearLayout(this);
+        pauseBtn = button("Pause", v -> {
+            paused = !paused;
+            pauseBtn.setText(paused ? "Resume" : "Pause");
+            if (engine != null) engine.evaluateJavascript("mute(" + paused + ")", null);
+        });
+        shareBtn = button("Share screen", v -> { share = !share; paintShare(); });
+        TextView translate = button("Translate", v -> {
+            if (engine != null) engine.evaluateJavascript("translateLast()", null);
+        });
+        TextView quiet = button("🔊", null);
+        quiet.setOnClickListener(v -> {
+            boolean off = quiet.getText().equals("🔊");
+            quiet.setText(off ? "🔇" : "🔊");
+            if (engine != null) engine.evaluateJavascript("quiet=" + off + ";if(quiet)hush()", null);
+        });
+        for (TextView b : new TextView[]{pauseBtn, shareBtn, translate, quiet}) {
+            b.setTextSize(13);
+            b.setPadding(dp(10), dp(8), dp(10), dp(8));
+            b.setBackground(round(0xFF45464D, 20));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.rightMargin = dp(6);
+            row.addView(b, p);
+        }
+        card.addView(row);
+        panel.addView(card, 0, new LinearLayout.LayoutParams(-1, -2));
+        ((LinearLayout) orb.getParent()).setGravity(Gravity.END);
+        LinearLayout controls = (LinearLayout) orb.getParent();
+        TextView small = button("⌄", v -> minimize());
+        small.setGravity(Gravity.CENTER);
+        small.setBackground(round(0xEE33343A, 30));
+        controls.addView(small, 0, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        closeBtn.setVisibility(View.VISIBLE);
         paintShare();
-        if (share) listen(); else realLive();
+        realLive();
+    }
+
+    private final Runnable frames = new Runnable() {
+        public void run() {
+            if (!share || isFinishing()) return;
+            if (engine != null && !paused) capture(null, false, b64 -> {
+                if (engine != null) engine.evaluateJavascript("frame('" + b64 + "')", null);
+            });
+            handler.postDelayed(this, 2000);
+        }
+    };
+
+    private void paintShare() {
+        shareBtn.setText(share ? "Stop sharing" : "Share screen");
+        sharePill.setVisibility(share ? View.VISIBLE : View.GONE);
+        handler.removeCallbacks(frames);
+        if (share) handler.postDelayed(frames, 1500);
+        else stopWake();
     }
 
     /* JavaScript bridge for the Live API page. */
@@ -206,7 +300,7 @@ public class NovaAssistActivity extends Activity {
                 if (MainActivity.self == null || cmd.trim().isEmpty()) return;
                 MainActivity.self.assist(cmd.trim(), mode -> {
                     /* Screen tasks need the app underneath to be visible, so close the bar. */
-                    if ("\"agent\"".equals(mode)) handler.postDelayed(() -> finish(), 2500);
+                    if ("\"agent\"".equals(mode)) handler.postDelayed(() -> minimize(), 2500);
                 });
             });
         }
@@ -243,6 +337,7 @@ public class NovaAssistActivity extends Activity {
                     }
                 });
                 panel.addView(engine, new LinearLayout.LayoutParams(1, 1));
+                if (share) { handler.removeCallbacks(frames); handler.postDelayed(frames, 2500); }
                 engine.loadDataWithBaseURL("https://nova.local/", html, "text/html", "UTF-8", null);
             } catch (Exception e) { new LiveBridge().text("Nova Live మొదలుకాలేదు: " + e.getMessage()); }
         });
@@ -258,6 +353,97 @@ public class NovaAssistActivity extends Activity {
     private void paintShare() {
         shareBtn.setBackground(round(share ? 0xFFE5484D : 0xEE33343A, 30));
         header.setText(share ? "✦ Nova Live • Sharing screen" : "✦ Nova AI • Live Voice");
+    }
+
+    /* Captures the app underneath through the accessibility service: no dialog, NOVA never comes forward. */
+    private void capture(final android.graphics.RectF part, final boolean hide, final java.util.function.Consumer<String> done) {
+        final LiveBridge msg = new LiveBridge();
+        if (android.os.Build.VERSION.SDK_INT < 30 || NovaAccessibility.inst == null) {
+            panel.setVisibility(View.VISIBLE);
+            msg.text("స్క్రీన్ చూడాలంటే Android 11+ లో NOVA Accessibility ఆన్ చేయండి");
+            return;
+        }
+        if (hide) panel.setVisibility(View.INVISIBLE);
+        handler.postDelayed(() -> NovaAccessibility.inst.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(),
+            new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
+                @Override public void onSuccess(android.accessibilityservice.AccessibilityService.ScreenshotResult r) {
+                    panel.setVisibility(View.VISIBLE);
+                    android.graphics.Bitmap b = android.graphics.Bitmap.wrapHardwareBuffer(r.getHardwareBuffer(), r.getColorSpace())
+                            .copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                    r.getHardwareBuffer().close();
+                    if (part != null) {
+                        int x = Math.max(0, (int) (part.left * b.getWidth())), yy = Math.max(0, (int) (part.top * b.getHeight()));
+                        int w = Math.min(b.getWidth() - x, (int) (part.width() * b.getWidth()));
+                        int hh = Math.min(b.getHeight() - yy, (int) (part.height() * b.getHeight()));
+                        b = android.graphics.Bitmap.createBitmap(b, x, yy, Math.max(1, w), Math.max(1, hh));
+                    }
+                    if (b.getWidth() > 720) b = android.graphics.Bitmap.createScaledBitmap(b, 720, b.getHeight() * 720 / b.getWidth(), true);
+                    java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                    b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, o);
+                    done.accept(android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP));
+                }
+                @Override public void onFailure(int code) {
+                    panel.setVisibility(View.VISIBLE);
+                    msg.text("స్క్రీన్ క్యాప్చర్ కాలేదు (" + code + ")");
+                }
+            }), 250);
+    }
+
+    private static View ball;
+    private static boolean wakeStartedByShare;
+
+    /* Floating ball over other apps. While sharing is on, background Hey NOVA listens. */
+    private void minimize() {
+        final android.content.Context ctx = NovaAccessibility.inst;
+        if (ctx == null) { finish(); return; }
+        removeBall();
+        final boolean wasShare = share;
+        final android.view.WindowManager wm = (android.view.WindowManager) ctx.getSystemService(WINDOW_SERVICE);
+        View b = new View(ctx);
+        b.setBackground(orb.getBackground().getConstantState().newDrawable());
+        android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(dp(62), dp(62),
+                android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.BOTTOM | Gravity.END;
+        p.x = dp(12);
+        p.y = dp(120);
+        b.setOnClickListener(v -> {
+            removeBall();
+            Intent i = new Intent(ctx, NovaAssistActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            i.putExtra("live", true);
+            i.putExtra("share", wasShare);
+            ctx.startActivity(i);
+        });
+        b.setOnLongClickListener(v -> {
+            removeBall();
+            if (wakeStartedByShare) ctx.stopService(new Intent(ctx, NovaWakeService.class));
+            wakeStartedByShare = false;
+            return true;
+        });
+        wm.addView(b, p);
+        ball = b;
+        if (wasShare && NovaWakeService.inst == null) {
+            try {
+                Intent w = new Intent(this, NovaWakeService.class);
+                w.putExtra("lang", "te-IN");
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(w); else startService(w);
+                wakeStartedByShare = true;
+            } catch (Exception ignored) {}
+        }
+        finish();
+    }
+
+    private static void removeBall() {
+        if (ball == null) return;
+        try { ((android.view.WindowManager) ball.getContext().getSystemService(WINDOW_SERVICE)).removeView(ball); } catch (Exception ignored) {}
+        ball = null;
+    }
+
+    private void stopWake() {
+        if (!wakeStartedByShare) return;
+        stopService(new Intent(this, NovaWakeService.class));
+        wakeStartedByShare = false;
     }
 
     private void startCircle(final FrameLayout root) {
@@ -289,16 +475,15 @@ public class NovaAssistActivity extends Activity {
                 getWindowManager().getDefaultDisplay().getRealMetrics(m);
                 root.removeView(v);
                 if (r.width() < dp(20) || r.height() < dp(20)) { panel.setVisibility(View.VISIBLE); return true; }
-                String js = "window.__novaCircle(" + r.left / m.widthPixels + "," + r.top / m.heightPixels + ","
-                        + r.right / m.widthPixels + "," + r.bottom / m.heightPixels + ")";
-                handler.postDelayed(() -> MainActivity.self.eval(js, null), 300);
-                handler.postDelayed(() -> {
-                    panel.setVisibility(View.VISIBLE);
+                android.graphics.RectF part = new android.graphics.RectF(r.left / m.widthPixels, r.top / m.heightPixels,
+                        r.right / m.widthPixels, r.bottom / m.heightPixels);
+                capture(part, true, b64 -> {
                     reply.setText("…");
                     reply.setVisibility(View.VISIBLE);
+                    MainActivity.self.eval("window.__novaCircle('" + b64 + "')", null);
                     last = ""; stable = 0; polls = 0;
-                    handler.post(poll);
-                }, 2500);
+                    handler.postDelayed(poll, 700);
+                });
             }
             return true;
         });
@@ -354,13 +539,16 @@ public class NovaAssistActivity extends Activity {
         last = ""; stable = 0; polls = 0;
         reply.setText("…");
         reply.setVisibility(View.VISIBLE);
-        if (live && share) {
-            MainActivity.self.eval("window.__novaLive(" + org.json.JSONObject.quote(cmd.trim()) + ")", null);
-            handler.postDelayed(poll, 700);
+        String c = cmd.trim();
+        if ((live && share) || c.toLowerCase().contains("screen") || c.contains("స్క్రీన్")) {
+            capture(null, true, b64 -> {
+                MainActivity.self.eval("window.__novaLive(" + org.json.JSONObject.quote(c) + ",'" + b64 + "')", null);
+                handler.postDelayed(poll, 700);
+            });
             return;
         }
         MainActivity.self.assist(cmd.trim(), mode -> {
-            if ("\"agent\"".equals(mode)) finish();
+            if ("\"agent\"".equals(mode)) minimize();
             else handler.postDelayed(poll, 700);
         });
     }
