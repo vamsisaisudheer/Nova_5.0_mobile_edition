@@ -1,0 +1,53 @@
+<script>
+var KEY, ws, mic, out, inCtx, at = 0, playing = [], paused = false, said = '';
+function ui(t) { Live.text(t); }
+function hush() { playing.forEach(function (s) { try { s.stop(); } catch (e) {} }); playing = []; at = 0; }
+function play(b64) {
+  var raw = atob(b64), n = raw.length / 2, buf = out.createBuffer(1, n, 24000), d = buf.getChannelData(0);
+  for (var i = 0; i < n; i++) { var v = raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8); d[i] = (v > 32767 ? v - 65536 : v) / 32768; }
+  var s = out.createBufferSource(); s.buffer = buf; s.connect(out.destination);
+  at = Math.max(at, out.currentTime); s.start(at); at += buf.duration; playing.push(s);
+}
+async function streamMic() {
+  mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  inCtx = new AudioContext({ sampleRate: 16000 });
+  var proc = inCtx.createScriptProcessor(2048, 1, 1);
+  inCtx.createMediaStreamSource(mic).connect(proc); proc.connect(inCtx.destination);
+  proc.onaudioprocess = function (e) {
+    if (paused || ws.readyState !== 1) return;
+    var f = e.inputBuffer.getChannelData(0), bin = '';
+    for (var i = 0; i < f.length; i++) { var v = Math.max(-1, Math.min(1, f[i])) * 32767 | 0; bin += String.fromCharCode(v & 255, (v >> 8) & 255); }
+    ws.send(JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: 'audio/pcm;rate=16000' } } }));
+  };
+  ui('వింటున్నాను, మాట్లాడండి');
+}
+function start(key) {
+  out = new AudioContext({ sampleRate: 24000 });
+  ui('Nova Live కనెక్ట్ అవుతోంది…');
+  ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(key));
+  ws.onopen = function () {
+    ws.send(JSON.stringify({ setup: { model: 'models/gemini-3.8-live', outputAudioTranscription: {},
+      tools: [{ functionDeclarations: [{ name: 'phone_task', description: 'Do something on the user phone: open an app, call, message, alarm, search or tap. Call only when the user asks for an action.',
+        parameters: { type: 'OBJECT', properties: { command: { type: 'STRING', description: 'The request in the user own words and language' } }, required: ['command'] } }] }],
+      systemInstruction: { parts: [{ text: 'You are Nova, a friendly voice assistant. Reply briefly in the language the user speaks, usually Telugu.' }] } } }));
+  };
+  ws.onmessage = async function (ev) {
+    var m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text());
+    if (m.setupComplete) { streamMic().catch(function (e) { ui('మైక్ తెరవలేకపోయాను: ' + e.name); }); return; }
+    if (m.toolCall) {
+      var res = m.toolCall.functionCalls.map(function (f) {
+        Live.task(String((f.args || {}).command || ''));
+        return { id: f.id, name: f.name, response: { result: 'Passed to the Nova agent. It is not finished yet; say only that you are starting.' } };
+      });
+      ws.send(JSON.stringify({ toolResponse: { functionResponses: res } }));
+      return;
+    }
+    var c = m.serverContent; if (!c) return;
+    if (c.interrupted) { hush(); said = ''; }
+    ((c.modelTurn && c.modelTurn.parts) || []).forEach(function (p) { if (p.inlineData) play(p.inlineData.data); });
+    if (c.outputTranscription) { said += c.outputTranscription.text || ''; ui(said); }
+    if (c.turnComplete) said = '';
+  };
+  ws.onclose = function (e) { ui('Nova Live ఆగింది (' + e.code + ') ' + e.reason); };
+}
+</script>

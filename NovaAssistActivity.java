@@ -29,6 +29,7 @@ public class NovaAssistActivity extends Activity {
     private boolean live, share, paused;
     private TextView shareBtn, pauseBtn, closeBtn, header;
     private View barBox;
+    private android.webkit.WebView engine;
 
     private final Runnable poll = new Runnable() {
         public void run() {
@@ -110,6 +111,7 @@ public class NovaAssistActivity extends Activity {
         ball.setStroke(dp(3), 0x55FFFFFF);
         orb.setBackground(ball);
         orb.setOnClickListener(v -> {
+            if (engine != null) return;
             if (MainActivity.self != null) MainActivity.self.eval("window.speechSynthesis&&speechSynthesis.cancel()", null);
             tries = 0; paused = false; listen();
         });
@@ -117,10 +119,14 @@ public class NovaAssistActivity extends Activity {
         op.topMargin = dp(12);
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
-        shareBtn = button("▣", v -> { share = !share; paintShare(); });
+        shareBtn = button("▣", v -> {
+            share = !share; paintShare();
+            if (share) { stopEngine(); paused = false; listen(); } else realLive();
+        });
         pauseBtn = button("🎤", v -> {
             paused = !paused;
             pauseBtn.setText(paused ? "▶" : "🎤");
+            if (engine != null) { engine.evaluateJavascript("paused=" + paused, null); return; }
             if (paused) { handler.removeCallbacksAndMessages(null); if (rec != null) rec.cancel(); }
             else listen();
         });
@@ -189,7 +195,64 @@ public class NovaAssistActivity extends Activity {
         barBox.setVisibility(View.GONE);
         for (View v : new View[]{header, shareBtn, pauseBtn, closeBtn}) v.setVisibility(View.VISIBLE);
         paintShare();
-        listen();
+        if (share) listen(); else realLive();
+    }
+
+    /* JavaScript bridge for the Live API page. */
+    public class LiveBridge {
+        @android.webkit.JavascriptInterface
+        public void task(final String cmd) {
+            runOnUiThread(() -> {
+                if (MainActivity.self == null || cmd.trim().isEmpty()) return;
+                MainActivity.self.assist(cmd.trim(), mode -> {
+                    /* Screen tasks need the app underneath to be visible, so close the bar. */
+                    if ("\"agent\"".equals(mode)) handler.postDelayed(() -> finish(), 2500);
+                });
+            });
+        }
+
+        @android.webkit.JavascriptInterface
+        public void text(final String t) {
+            runOnUiThread(() -> { reply.setText(t); reply.setVisibility(View.VISIBLE); });
+        }
+    }
+
+    private void realLive() {
+        if (MainActivity.self == null) { new LiveBridge().text("ముందు NOVA యాప్ ఒకసారి తెరవండి"); return; }
+        handler.removeCallbacksAndMessages(null);
+        waiting = true;
+        if (rec != null) { rec.destroy(); rec = null; }
+        MainActivity.self.eval("(window.speechSynthesis&&speechSynthesis.cancel(), cfg.p.gemini.key||'')", json -> {
+            try {
+                String key = String.valueOf(new org.json.JSONTokener(json).nextValue()).split("[,\\s]+")[0];
+                if (key.length() < 20) { new LiveBridge().text("NOVA settings లో Gemini API key పెట్టండి"); return; }
+                java.io.InputStream in = getAssets().open("nova-live.html");
+                String html = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next();
+                in.close();
+                stopEngine();
+                engine = new android.webkit.WebView(this);
+                engine.getSettings().setJavaScriptEnabled(true);
+                engine.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                engine.addJavascriptInterface(new LiveBridge(), "Live");
+                engine.setWebChromeClient(new android.webkit.WebChromeClient() {
+                    @Override public void onPermissionRequest(android.webkit.PermissionRequest r) { r.grant(r.getResources()); }
+                });
+                engine.setWebViewClient(new android.webkit.WebViewClient() {
+                    @Override public void onPageFinished(android.webkit.WebView w, String url) {
+                        w.evaluateJavascript("start(" + org.json.JSONObject.quote(key) + ")", null);
+                    }
+                });
+                panel.addView(engine, new LinearLayout.LayoutParams(1, 1));
+                engine.loadDataWithBaseURL("https://nova.local/", html, "text/html", "UTF-8", null);
+            } catch (Exception e) { new LiveBridge().text("Nova Live మొదలుకాలేదు: " + e.getMessage()); }
+        });
+    }
+
+    private void stopEngine() {
+        if (engine == null) return;
+        panel.removeView(engine);
+        engine.destroy();
+        engine = null;
     }
 
     private void paintShare() {
@@ -313,6 +376,7 @@ public class NovaAssistActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
+        stopEngine();
         handler.removeCallbacksAndMessages(null);
         if (rec != null) { rec.destroy(); rec = null; }
         if (NovaWakeService.inst != null && !MainActivity.vis) NovaWakeService.inst.setPaused(false);
