@@ -23,7 +23,12 @@ public class NovaAssistActivity extends Activity {
     private TextView reply;
     private final android.os.Handler handler = new android.os.Handler();
     private String last = "";
-    private int stable, polls;
+    private int stable, polls, tries;
+    private boolean waiting;
+    private View orb;
+    private boolean live, share, paused;
+    private TextView shareBtn, pauseBtn, closeBtn, header;
+    private View barBox;
 
     private final Runnable poll = new Runnable() {
         public void run() {
@@ -74,9 +79,17 @@ public class NovaAssistActivity extends Activity {
         panel.setClickable(true);
         panel.setPadding(dp(12), dp(8), dp(12), dp(16));
 
-        TextView screen = button("స్క్రీన్ గురించి అడుగు", v -> send("స్క్రీన్‌లో ఏముందో చెప్పు"));
+        header = button("✦ Nova AI • Live Voice", null);
+        header.setBackground(round(0xEE26272B, 24));
+        header.setVisibility(View.GONE);
+        panel.addView(header, new LinearLayout.LayoutParams(-2, -2));
+        TextView screen = button("▣  Share screen with Nova Live", v -> startLive(true));
         screen.setBackground(round(0xEE26272B, 24));
         panel.addView(screen, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView circle = button("⭕ సర్కిల్ చేసి అడుగు", v -> startCircle(root));
+        circle.setBackground(round(0xEE26272B, 24));
+        panel.addView(circle, new LinearLayout.LayoutParams(-2, -2));
 
         reply = new TextView(this);
         reply.setTextColor(Color.WHITE);
@@ -89,6 +102,46 @@ public class NovaAssistActivity extends Activity {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
         rp.topMargin = dp(10);
         panel.addView(reply, rp);
+
+        orb = new View(this);
+        GradientDrawable ball = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF4DF0E1, 0xFF5B6DEF, 0xFFD388FF});
+        ball.setShape(GradientDrawable.OVAL);
+        ball.setStroke(dp(3), 0x55FFFFFF);
+        orb.setBackground(ball);
+        orb.setOnClickListener(v -> {
+            if (MainActivity.self != null) MainActivity.self.eval("window.speechSynthesis&&speechSynthesis.cancel()", null);
+            tries = 0; paused = false; listen();
+        });
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2);
+        op.topMargin = dp(12);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER);
+        shareBtn = button("▣", v -> { share = !share; paintShare(); });
+        pauseBtn = button("🎤", v -> {
+            paused = !paused;
+            pauseBtn.setText(paused ? "▶" : "🎤");
+            if (paused) { handler.removeCallbacksAndMessages(null); if (rec != null) rec.cancel(); }
+            else listen();
+        });
+        closeBtn = button("✕", v -> finish());
+        for (TextView t : new TextView[]{shareBtn, pauseBtn, closeBtn}) {
+            t.setBackground(round(0xEE33343A, 30));
+            t.setGravity(Gravity.CENTER);
+            t.setVisibility(View.GONE);
+        }
+        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(dp(52), dp(52));
+        side.setMargins(dp(10), 0, dp(10), 0);
+        controls.addView(shareBtn, side);
+        controls.addView(orb, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        controls.addView(pauseBtn, new LinearLayout.LayoutParams(side));
+        controls.addView(closeBtn, new LinearLayout.LayoutParams(side));
+        panel.addView(controls, op);
+        android.animation.ObjectAnimator spin = android.animation.ObjectAnimator.ofFloat(orb, "rotation", 0f, 360f);
+        spin.setDuration(2600);
+        spin.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        spin.setInterpolator(new android.view.animation.LinearInterpolator());
+        spin.start();
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -110,10 +163,12 @@ public class NovaAssistActivity extends Activity {
         input.setSingleLine(true);
         input.setImeOptions(EditorInfo.IME_ACTION_SEND);
         input.setOnEditorActionListener((v, a, e) -> { send(input.getText().toString()); return true; });
-        input.setPadding(dp(20), dp(16), dp(8), dp(16));
+        bar.addView(button("＋", v -> open("nova_quiet", null)));
+        input.setPadding(dp(4), dp(16), dp(8), dp(16));
         bar.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(button("🎤", v -> listen()));
-        bar.addView(button("➤", v -> send(input.getText().toString())));
+        bar.addView(button("ılıl", v -> startLive(false)));
+        barBox = border;
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(10);
@@ -125,8 +180,66 @@ public class NovaAssistActivity extends Activity {
         panel.animate().translationY(0).setDuration(220).start();
 
         if (NovaWakeService.inst != null) NovaWakeService.inst.setPaused(true);
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen();
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) handler.postDelayed(() -> listen(), 700);
         else requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 1);
+    }
+
+    private void startLive(boolean screenOn) {
+        live = true; share = screenOn; paused = false; tries = 0;
+        barBox.setVisibility(View.GONE);
+        for (View v : new View[]{header, shareBtn, pauseBtn, closeBtn}) v.setVisibility(View.VISIBLE);
+        paintShare();
+        listen();
+    }
+
+    private void paintShare() {
+        shareBtn.setBackground(round(share ? 0xFFE5484D : 0xEE33343A, 30));
+        header.setText(share ? "✦ Nova Live • Sharing screen" : "✦ Nova AI • Live Voice");
+    }
+
+    private void startCircle(final FrameLayout root) {
+        if (MainActivity.self == null) { reply.setText("ముందు NOVA యాప్ ఒకసారి తెరవండి"); reply.setVisibility(View.VISIBLE); return; }
+        handler.removeCallbacksAndMessages(null);
+        waiting = true;
+        if (rec != null) rec.cancel();
+        panel.setVisibility(View.INVISIBLE);
+        final android.graphics.Path path = new android.graphics.Path();
+        final android.graphics.Paint paint = new android.graphics.Paint(1);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(5));
+        paint.setColor(0xFF7FD8FF);
+        paint.setShadowLayer(dp(10), 0, 0, 0xFFB388FF);
+        final View pad = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) { c.drawPath(path, paint); }
+        };
+        pad.setOnTouchListener((v, e) -> {
+            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) path.moveTo(e.getX(), e.getY());
+            else path.lineTo(e.getX(), e.getY());
+            v.invalidate();
+            if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
+                android.graphics.RectF r = new android.graphics.RectF();
+                path.computeBounds(r, true);
+                int[] at = new int[2];
+                v.getLocationOnScreen(at);
+                r.offset(at[0], at[1]);
+                android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+                getWindowManager().getDefaultDisplay().getRealMetrics(m);
+                root.removeView(v);
+                if (r.width() < dp(20) || r.height() < dp(20)) { panel.setVisibility(View.VISIBLE); return true; }
+                String js = "window.__novaCircle(" + r.left / m.widthPixels + "," + r.top / m.heightPixels + ","
+                        + r.right / m.widthPixels + "," + r.bottom / m.heightPixels + ")";
+                handler.postDelayed(() -> MainActivity.self.eval(js, null), 300);
+                handler.postDelayed(() -> {
+                    panel.setVisibility(View.VISIBLE);
+                    reply.setText("…");
+                    reply.setVisibility(View.VISIBLE);
+                    last = ""; stable = 0; polls = 0;
+                    handler.post(poll);
+                }, 2500);
+            }
+            return true;
+        });
+        root.addView(pad, new FrameLayout.LayoutParams(-1, -1));
     }
 
     @Override
@@ -135,19 +248,25 @@ public class NovaAssistActivity extends Activity {
     }
 
     private void listen() {
+        if (paused) return;
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { input.setHint("Type your command"); return; }
         handler.removeCallbacksAndMessages(null);
+        waiting = false;
         if (rec != null) rec.destroy();
         rec = SpeechRecognizer.createSpeechRecognizer(this);
         rec.setRecognitionListener(new RecognitionListener() {
             public void onReadyForSpeech(Bundle b) { input.setHint("Listening…"); }
-            public void onRmsChanged(float db) { panel.setScaleX(1f + Math.max(0, db) / 500f); }
+            public void onRmsChanged(float db) { float s = 1f + Math.max(0, db) / 18f; orb.setScaleX(s); orb.setScaleY(s); }
             public void onPartialResults(Bundle b) { String s = first(b); if (s != null) input.setText(s); }
-            public void onResults(Bundle b) { String s = first(b); if (s != null) send(s); }
-            public void onError(int e) { input.setHint("Ask Nova"); panel.setScaleX(1f); }
+            public void onResults(Bundle b) { String s = first(b); if (s != null) { tries = 0; send(s); } }
+            public void onError(int e) {
+                orb.setScaleX(1f); orb.setScaleY(1f);
+                input.setHint("Ask Nova");
+                if (!waiting && !paused && (++tries <= 3 || live)) handler.postDelayed(() -> listen(), 700);
+            }
             public void onBeginningOfSpeech() {}
             public void onBufferReceived(byte[] x) {}
-            public void onEndOfSpeech() { panel.setScaleX(1f); }
+            public void onEndOfSpeech() { orb.setScaleX(1f); orb.setScaleY(1f); }
             public void onEvent(int t, Bundle b) {}
         });
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -168,9 +287,15 @@ public class NovaAssistActivity extends Activity {
         handler.removeCallbacksAndMessages(null);
         if (rec != null) rec.cancel();
         input.setText("");
+        waiting = true;
         last = ""; stable = 0; polls = 0;
         reply.setText("…");
         reply.setVisibility(View.VISIBLE);
+        if (live && share) {
+            MainActivity.self.eval("window.__novaLive(" + org.json.JSONObject.quote(cmd.trim()) + ")", null);
+            handler.postDelayed(poll, 700);
+            return;
+        }
         MainActivity.self.assist(cmd.trim(), mode -> {
             if ("\"agent\"".equals(mode)) finish();
             else handler.postDelayed(poll, 700);
