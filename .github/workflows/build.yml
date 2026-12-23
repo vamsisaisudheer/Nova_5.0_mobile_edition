@@ -96,6 +96,22 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
               static boolean vis = false;
+              static MainActivity self;
+
+              /* Run a command in the live web app without bringing NOVA to the front. */
+              void assist(final String cmd, final android.webkit.ValueCallback<String> cb) {
+                  eval("window.__novaAssist?window.__novaAssist(" + org.json.JSONObject.quote(cmd) + "):'agent'", cb);
+              }
+
+              void eval(String code, android.webkit.ValueCallback<String> cb) {
+                  getBridge().getWebView().evaluateJavascript(code, cb);
+              }
+
+              @Override
+              public void onDestroy() {
+                  if (self == this) self = null;
+                  super.onDestroy();
+              }
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
@@ -109,6 +125,7 @@ jobs:
           registerPlugin(SchedPlugin.class);
                   registerPlugin(NotifPlugin.class);
                   super.onCreate(savedInstanceState);
+                  self = this;
               }
 
               private void js(final String code, long delay) {
