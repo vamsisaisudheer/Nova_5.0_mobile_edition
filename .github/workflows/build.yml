@@ -3683,6 +3683,7 @@ jobs:
         run: |
           M=android/app/src/main/AndroidManifest.xml
           cp NovaAssistActivity.java android/app/src/main/java/com/nova/assistant/
+          mkdir -p android/app/src/main/assets && cp nova-live.html android/app/src/main/assets/
           sed -i 's|</application>|<activity android:name=".NovaAssistActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter></activity></application>|' $M
           grep -q "NovaAssistActivity" $M || (echo "assist activity not added" && exit 1)
       - run: cd android && chmod +x gradlew && for i in 1 2 3; do ./gradlew assembleDebug --no-daemon && break; echo "Gradle attempt $i failed"; if [ $i -eq 3 ]; then exit 1; fi; sleep 20; done
