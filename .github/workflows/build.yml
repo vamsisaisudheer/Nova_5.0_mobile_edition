@@ -116,6 +116,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(AppListPlugin.class);
+                  NovaAssistActivity.check(this, getIntent());
                   registerPlugin(SpeechPlugin.class);
                   registerPlugin(LockPlugin.class);
                   registerPlugin(TtsPlugin.class);
@@ -194,6 +195,7 @@ jobs:
               @Override
               public void onNewIntent(Intent intent) {
                   super.onNewIntent(intent);
+                  NovaAssistActivity.check(this, intent);
                   setIntent(intent);
                   if (vis) {
                       if (intent != null && intent.getBooleanExtra("nova_agent_overlay", false)) {
@@ -302,6 +304,7 @@ jobs:
                   Intent i = new Intent(this, MainActivity.class);
                   i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                   if (cmd != null) i.putExtra("nova_cmd", cmd); else i.putExtra("nova_wake", true);
+                  NovaAssistActivity.sign(this, i);
                   return PendingIntent.getActivity(this, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               }
 
@@ -541,6 +544,7 @@ jobs:
                   Intent i = new Intent(this, MainActivity.class);
                   i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                   i.putExtra("nova_cmd", text);
+                  NovaAssistActivity.sign(this, i);
                   if (quiet) i.putExtra("nova_quiet", true);
                   if (canOverlay()) {
                       try { startActivity(i); cancelNote = true; return; } catch (Exception e) {}
@@ -862,6 +866,7 @@ jobs:
                   Intent i = new Intent(ctx, MainActivity.class);
                   i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                   i.putExtra("nova_sched", true);
+                  NovaAssistActivity.sign(ctx, i);
                   try { ctx.startActivity(i); } catch (Exception e) {}
                   try {
                       NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -3311,6 +3316,7 @@ jobs:
                                   Intent open = new Intent(NovaProjectionService.this, MainActivity.class);
                                   open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                                   open.putExtra("nova_agent_overlay", true);
+                                  NovaAssistActivity.sign(NovaProjectionService.this, open);
                                   startActivity(open);
                               } catch (Exception ignored) {}
                           }
