@@ -1,4 +1,4 @@
-name: Build NOVA APK
+name: Build NOVA 7.0 PRO APK
 on:
   workflow_dispatch:
 jobs:
@@ -28,12 +28,24 @@ jobs:
           cp device.js www/device.js
           test -f nova7.js || (echo "nova7.js is missing from the repo root" && exit 1)
           cp nova7.js www/nova7.js
+          test -f nova7-automation.js || (echo "nova7-automation.js is missing from the repo root" && exit 1)
+          cp nova7-automation.js www/nova7-automation.js
+          test -f nova7-pro.js || (echo "nova7-pro.js is missing" && exit 1)
+          cp nova7-pro.js www/nova7-pro.js
+          test -f nova7-session.js || (echo "nova7-session.js is missing" && exit 1)
+          cp nova7-session.js www/nova7-session.js
           cp themes.json www/themes.json 2>/dev/null || true
           grep -qi "</body>" www/index.html || (echo "index.html has no closing body tag" && exit 1)
           sed -i 's|</body>|<script src="launcher.js"></script></body>|I' www/index.html
           sed -i 's|</body>|<script src="device.js"></script></body>|I' www/index.html
           grep -q "device.js" www/index.html || (echo "device.js not injected" && exit 1)
           sed -i 's|</body>|<script src="nova7.js"></script></body>|I' www/index.html
+          sed -i 's|</body>|<script src="nova7-automation.js"></script></body>|I' www/index.html
+          sed -i 's|</body>|<script src="nova7-session.js"></script></body>|I' www/index.html
+          sed -i 's|</body>|<script src="nova7-pro.js"></script></body>|I' www/index.html
+          grep -q "nova7-automation.js" www/index.html || (echo "nova7-automation.js not injected" && exit 1)
+          grep -q "nova7-pro.js" www/index.html || (echo "nova7-pro.js not injected" && exit 1)
+          grep -q "nova7-session.js" www/index.html || (echo "nova7-session.js not injected" && exit 1)
           grep -q "nova7.js" www/index.html || (echo "nova7.js not injected" && exit 1)
           sed -i 's|<head[^>]*>|&<script src="speech-shim.js"></script>|I' www/index.html
           grep -q "speech-shim.js" www/index.html || (echo "index.html has no head tag" && exit 1)
@@ -52,7 +64,7 @@ jobs:
           sed -i 's|^dependencies {|dependencies {\n    implementation "androidx.biometric:biometric:1.1.0"|' android/app/build.gradle
           grep -q "androidx.biometric" android/app/build.gradle || (echo "biometric dependency not added" && exit 1)
           mkdir -p android/app/src/main/res/xml
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android" android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged" android:accessibilityFeedbackType="feedbackGeneric" android:accessibilityFlags="flagReportViewIds" android:canRetrieveWindowContent="true" android:canPerformGestures="true" android:notificationTimeout="200" android:description="@string/nova_acc_desc" />' > android/app/src/main/res/xml/nova_accessibility.xml
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android" android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged" android:accessibilityFeedbackType="feedbackGeneric" android:accessibilityFlags="flagReportViewIds" android:canRetrieveWindowContent="true" android:canPerformGestures="true" android:canTakeScreenshot="true" android:notificationTimeout="200" android:description="@string/nova_acc_desc" />' > android/app/src/main/res/xml/nova_accessibility.xml
           mkdir -p android/app/src/main/res/values
           printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources><string name="nova_acc_desc">Optional. Lets NOVA read the screen and tap, scroll and type in apps only while you run a NOVA agent task. NOVA asks before sending, paying, deleting or posting, never touches Android permission dialogs or password fields, and you can stop it any time. Also still presses Send in WhatsApp after you confirm a message.</string></resources>' > android/app/src/main/res/values/nova_strings.xml
           sed -i 's|</application>|<service android:name=".NovaAccessibility" android:label="NOVA Agent (screen control)" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/nova_accessibility" /></service></application>|' $M
@@ -68,8 +80,8 @@ jobs:
           sed -i 's|</application>|<service android:name=".NovaNotifService" android:exported="true" android:label="NOVA" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service></application>|' $M
           grep -q "NovaNotifService" $M || (echo "notif service missing" && exit 1)
           S=android/app/src/main/res/values/strings.xml
-          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">NOVA 7.0</string>|; s|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">NOVA 7.0</string>|' $S
-          grep -q "NOVA 7.0" $S || (echo "app name not set" && exit 1)
+          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">NOVA 7.0 PRO</string>|; s|<string name="title_activity_main">[^<]*</string>|<string name="title_activity_main">NOVA 7.0 PRO</string>|' $S
+          grep -q "NOVA 7.0 PRO" $S || (echo "app name not set" && exit 1)
       - name: Add native app-list plugin
         run: |
           D=android/app/src/main/java/com/nova/assistant
@@ -84,10 +96,27 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
               static boolean vis = false;
+              static MainActivity self;
+
+              /* Run a command in the live web app without bringing NOVA to the front. */
+              void assist(final String cmd, final android.webkit.ValueCallback<String> cb) {
+                  eval("window.__novaAssist?window.__novaAssist(" + org.json.JSONObject.quote(cmd) + "):'agent'", cb);
+              }
+
+              void eval(String code, android.webkit.ValueCallback<String> cb) {
+                  getBridge().getWebView().evaluateJavascript(code, cb);
+              }
+
+              @Override
+              public void onDestroy() {
+                  if (self == this) self = null;
+                  super.onDestroy();
+              }
 
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(AppListPlugin.class);
+                  NovaAssistActivity.check(this, getIntent());
                   registerPlugin(SpeechPlugin.class);
                   registerPlugin(LockPlugin.class);
                   registerPlugin(TtsPlugin.class);
@@ -97,6 +126,7 @@ jobs:
           registerPlugin(SchedPlugin.class);
                   registerPlugin(NotifPlugin.class);
                   super.onCreate(savedInstanceState);
+                  self = this;
               }
 
               private void js(final String code, long delay) {
@@ -120,6 +150,11 @@ jobs:
               public void onResume() {
                   super.onResume();
                   vis = true;
+                  Intent agentOverlay = getIntent();
+                  if (agentOverlay != null && agentOverlay.getBooleanExtra("nova_agent_overlay", false)) {
+                      agentOverlay.removeExtra("nova_agent_overlay");
+                      js("window.NovaAgent&&window.NovaAgent.open&&window.NovaAgent.open()", 650);
+                  }
                   Intent it2 = getIntent();
                   if (it2 != null && it2.getBooleanExtra("nova_sched", false)) {
                       it2.removeExtra("nova_sched");
@@ -160,8 +195,13 @@ jobs:
               @Override
               public void onNewIntent(Intent intent) {
                   super.onNewIntent(intent);
+                  NovaAssistActivity.check(this, intent);
                   setIntent(intent);
                   if (vis) {
+                      if (intent != null && intent.getBooleanExtra("nova_agent_overlay", false)) {
+                          intent.removeExtra("nova_agent_overlay");
+                          js("window.NovaAgent&&window.NovaAgent.open&&window.NovaAgent.open()", 300);
+                      }
                       final String c2 = intent == null ? null : intent.getStringExtra("nova_cmd");
                       final boolean q2 = intent != null && intent.getBooleanExtra("nova_quiet", false);
                       if (c2 != null) {
@@ -264,6 +304,7 @@ jobs:
                   Intent i = new Intent(this, MainActivity.class);
                   i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                   if (cmd != null) i.putExtra("nova_cmd", cmd); else i.putExtra("nova_wake", true);
+                  NovaAssistActivity.sign(this, i);
                   return PendingIntent.getActivity(this, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               }
 
@@ -503,6 +544,7 @@ jobs:
                   Intent i = new Intent(this, MainActivity.class);
                   i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                   i.putExtra("nova_cmd", text);
+                  NovaAssistActivity.sign(this, i);
                   if (quiet) i.putExtra("nova_quiet", true);
                   if (canOverlay()) {
                       try { startActivity(i); cancelNote = true; return; } catch (Exception e) {}
@@ -824,6 +866,7 @@ jobs:
                   Intent i = new Intent(ctx, MainActivity.class);
                   i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                   i.putExtra("nova_sched", true);
+                  NovaAssistActivity.sign(ctx, i);
                   try { ctx.startActivity(i); } catch (Exception e) {}
                   try {
                       NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -1572,8 +1615,18 @@ jobs:
                           Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                           i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                           i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                          i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+                          if (Build.VERSION.SDK_INT >= 33) {
+                              ArrayList<String> allowed = new ArrayList<String>();
+                              allowed.add("te-IN");
+                              allowed.add("en-IN");
+                              i.putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true);
+                              i.putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", allowed);
+                              i.putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "high_precision");
+                              i.putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", allowed);
+                          }
                           i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                          i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                          i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
                           i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
                           i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
                           i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L);
@@ -2543,6 +2596,8 @@ jobs:
                           .putExtra(AlarmClock.EXTRA_HOUR, call.getInt("hour", 7))
                           .putExtra(AlarmClock.EXTRA_MINUTES, call.getInt("minute", 0))
                           .putExtra(AlarmClock.EXTRA_MESSAGE, call.getString("label", "NOVA"))
+                          .putExtra(AlarmClock.EXTRA_VIBRATE, true)
+                          .putExtra(AlarmClock.EXTRA_RINGTONE, android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI)
                           .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                       if (i.resolveActivity(getContext().getPackageManager()) == null) { call.reject("no-clock-app"); return; }
@@ -2553,6 +2608,70 @@ jobs:
                   } catch (Exception e) {
                       call.reject(String.valueOf(e.getMessage()));
                   }
+              }
+
+              @PluginMethod
+              public void setAlarms(PluginCall call) {
+                  final org.json.JSONArray alarms = call.getArray("alarms");
+                  if (alarms == null || alarms.length() == 0) { call.reject("empty-alarms"); return; }
+                  if (alarms.length() > 20) { call.reject("maximum-20-alarms"); return; }
+                  final org.json.JSONArray results = new org.json.JSONArray();
+                  final int[] sent = {0};
+                  final int[] index = {0};
+                  final Runnable[] dispatch = new Runnable[1];
+                  dispatch[0] = new Runnable() {
+                      @Override public void run() {
+                          if (index[0] >= alarms.length()) {
+                              JSObject out = new JSObject();
+                              out.put("dispatchedCount", sent[0]);
+                              out.put("total", alarms.length());
+                              out.put("results", results);
+                              call.resolve(out);
+                              return;
+                          }
+                          int n = index[0]++;
+                          org.json.JSONObject a = alarms.optJSONObject(n);
+                          JSObject item = new JSObject();
+                          if (a == null) {
+                              item.put("dispatched", false); item.put("reason", "invalid-alarm");
+                              results.put(item);
+                              h.postDelayed(dispatch[0], 650);
+                              return;
+                          }
+                          int rawHour = a.optInt("hour", -1);
+                          int rawMinute = a.optInt("minute", -1);
+                          int hour = rawHour;
+                          int minute = rawMinute;
+                          String label = a.optString("label", "NOVA alarm");
+                          try {
+                              Intent intent = new Intent(AlarmClock.ACTION_SET_ALARM)
+                                  .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                                  .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                                  .putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                                  .putExtra(AlarmClock.EXTRA_VIBRATE, true)
+                                  .putExtra(AlarmClock.EXTRA_RINGTONE, android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI)
+                                  .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                                  .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                              if ("daily".equalsIgnoreCase(a.optString("repeat", "once"))) {
+                                  java.util.ArrayList<Integer> days = new java.util.ArrayList<>();
+                                  for (int d = 1; d <= 7; d++) days.add(d);
+                                  intent.putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS, days);
+                              }
+                              if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || intent.resolveActivity(getContext().getPackageManager()) == null) {
+                                  item.put("dispatched", false); item.put("reason", "no-clock-app-or-invalid-time");
+                              } else {
+                                  getContext().startActivity(intent);
+                                  sent[0]++;
+                                  item.put("dispatched", true);
+                              }
+                          } catch (Exception ex) {
+                              item.put("dispatched", false); item.put("reason", String.valueOf(ex.getMessage()));
+                          }
+                          results.put(item);
+                          h.postDelayed(dispatch[0], 900);
+                      }
+                  };
+                  h.post(dispatch[0]);
               }
 
               @PluginMethod
@@ -2690,7 +2809,7 @@ jobs:
           public class NovaAdmin extends DeviceAdminReceiver {
           }
           JAVAEOF
-      - name: NOVA 7.0 agent native layer
+      - name: NOVA 7.0 PRO agent native layer
         run: |
           D=android/app/src/main/java/com/nova/assistant
           M=android/app/src/main/AndroidManifest.xml
@@ -2712,7 +2831,7 @@ jobs:
           import org.json.JSONObject;
           import java.util.ArrayList;
 
-          /* NOVA 7.0 general, task-scoped accessibility engine.
+          /* NOVA 7.0 PRO general, task-scoped accessibility engine.
              Tree first: snapshot() lists visible, useful nodes; act() works on node indexes from the LAST snapshot.
              Coordinates are only a fallback. Passwords are never read or typed. Android permission and installer
              dialogs are never touched. Every result says whether Android accepted the action. */
@@ -3073,7 +3192,7 @@ jobs:
           import java.io.ByteArrayOutputStream;
           import java.nio.ByteBuffer;
 
-          /* NOVA 7.0 screen sharing. Started only after the user accepts Android's capture dialog.
+          /* NOVA 7.0 PRO screen sharing. Started only after the user accepts Android's capture dialog.
              Shows a permanent notification with a Stop button. Frames are produced ONLY while a screenshot is
              being taken (the virtual display surface is detached otherwise), so idle cost is near zero.
              The session ends by itself after IDLE_MS without use. */
@@ -3093,7 +3212,7 @@ jobs:
               static final String ACT_STOP = "com.nova.assistant.STOP_CAPTURE";
               private static final String CH = "nova_screen";
               private static final int NID = 71;
-              private static final long IDLE_MS = 5 * 60 * 1000L;
+              private static final long IDLE_MS = 24 * 60 * 60 * 1000L;
               private final Handler main = new Handler(Looper.getMainLooper());
               private final Runnable idleCheck = new Runnable() {
                   public void run() {
@@ -3177,24 +3296,68 @@ jobs:
                       return;
                   }
                   try {
-                      if (NovaWakeService.inst == null) { ContextCompat.startForegroundService(this, new Intent(this, NovaWakeService.class)); startedWake = true; }
+                      /* Screen Share explicitly starts the background Hey NOVA voice session too.
+                         Android microphone permission and foreground-service rules remain authoritative. */
                       float d = getResources().getDisplayMetrics().density;
                       android.widget.TextView t = new android.widget.TextView(this);
-                      t.setText("N"); t.setTextSize(22); t.setTextColor(0xFF00E5FF); t.setGravity(android.view.Gravity.CENTER);
+                      t.setText("NOVA 🎙\nLIVE"); t.setTextSize(11); t.setTextColor(0xFF00E5FF); t.setGravity(android.view.Gravity.CENTER);
+                      t.setContentDescription("NOVA screen share and background microphone are active. Tap to open Agent controls. Long press to stop both.");
                       android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
                       g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0xF2101A26); g.setStroke((int) (2 * d), 0xFF00E5FF);
                       t.setBackground(g);
                       int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
-                      WindowManager.LayoutParams lp = new WindowManager.LayoutParams((int) (52 * d), (int) (52 * d), type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+                      WindowManager.LayoutParams lp = new WindowManager.LayoutParams((int) (66 * d), (int) (58 * d), type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
                       lp.gravity = android.view.Gravity.TOP | android.view.Gravity.END; lp.x = (int) (8 * d); lp.y = (int) (90 * d);
-                      t.setOnClickListener(new android.view.View.OnClickListener() { public void onClick(android.view.View v) { if (NovaWakeService.inst != null) NovaWakeService.inst.tap(); } });
+                      t.setOnClickListener(new android.view.View.OnClickListener() {
+                          public void onClick(android.view.View v) {
+                              NovaWakeService wake = NovaWakeService.inst;
+                              if (wake != null) { wake.tap(); return; }
+                              try {
+                                  Intent open = new Intent(NovaProjectionService.this, MainActivity.class);
+                                  open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                                  open.putExtra("nova_agent_overlay", true);
+                                  NovaAssistActivity.sign(NovaProjectionService.this, open);
+                                  startActivity(open);
+                              } catch (Exception ignored) {}
+                          }
+                      });
                       t.setOnLongClickListener(new android.view.View.OnLongClickListener() { public boolean onLongClick(android.view.View v) { if (NovaWakeService.inst != null) NovaWakeService.inst.stopAll("stop"); else cleanup("user"); return true; } });
                       ((WindowManager) getSystemService(Context.WINDOW_SERVICE)).addView(t, lp);
                       bubble = t;
-                      main.postDelayed(new Runnable() { public void run() { if (active && NovaWakeService.inst != null) NovaWakeService.inst.tap(); } }, 900);
+                      if (NovaWakeService.inst == null) {
+                          if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                              try {
+                                  Intent wake = new Intent(this, NovaWakeService.class);
+                                  wake.putExtra("lang", getSharedPreferences("nova_wake", 0).getString("lang", "te-IN"));
+                                  androidx.core.content.ContextCompat.startForegroundService(this, wake);
+                                  startedWake = true;
+                              } catch (Exception e) { lastErr = "wake_service " + e.getMessage(); }
+                          } else {
+                              android.widget.Toast.makeText(this, "NOVA: allow Microphone permission to enable background Hey NOVA", android.widget.Toast.LENGTH_LONG).show();
+                          }
+                      }
                   } catch (Exception e) { lastErr = "bubble " + e.getMessage(); }
               }
               
+              static void updateBubble(final String state, final String task) {
+                  final NovaProjectionService s = inst;
+                  if (s == null) return;
+                  s.main.post(new Runnable() {
+                      public void run() {
+                          if (!(s.bubble instanceof android.widget.TextView)) return;
+                          String shortState = "READY";
+                          if ("OBSERVING".equals(state) || "PLANNING".equals(state) || "EXECUTING".equals(state) || "VERIFYING".equals(state)) shortState = "WORKING";
+                          else if ("PAUSED".equals(state)) shortState = "PAUSED";
+                          else if ("WAITING_FOR_CONFIRMATION".equals(state)) shortState = "CONFIRM";
+                          else if ("COMPLETED".equals(state)) shortState = "DONE";
+                          else if ("FAILED".equals(state)) shortState = "ERROR";
+                          else if ("CANCELLED".equals(state)) shortState = "STOPPED";
+                          ((android.widget.TextView) s.bubble).setText("NOVA 🎙\n" + shortState);
+                          s.bubble.setContentDescription("NOVA background microphone and Agent " + shortState + ". " + (task == null ? "" : task) + ". Tap to open NOVA controls. Long press to stop screen sharing and microphone.");
+                      }
+                  });
+              }
+
               private void removeBubble() {
                   if (bubble != null) { try { ((WindowManager) getSystemService(Context.WINDOW_SERVICE)).removeView(bubble); } catch (Exception e) {} bubble = null; }
                   if (startedWake) { startedWake = false; try { stopService(new Intent(this, NovaWakeService.class)); } catch (Exception e) {} }
@@ -3292,9 +3455,16 @@ jobs:
           import com.getcapacitor.annotation.CapacitorPlugin;
           import org.json.JSONObject;
 
-          /* NOVA 7.0 bridge between the WebView agent engine and the native layer. */
+          /* NOVA 7.0 PRO bridge between the WebView agent engine and the native layer. */
           @CapacitorPlugin(name = "Agent")
           public class AgentPlugin extends Plugin {
+              @com.getcapacitor.PluginMethod
+              public void assistSettings(com.getcapacitor.PluginCall call) {
+                  android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS);
+                  i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                  getContext().startActivity(i);
+                  call.resolve();
+              }
               private static volatile AgentPlugin inst;
 
               @Override public void load() { inst = this; }
@@ -3316,10 +3486,34 @@ jobs:
                   JSObject o = new JSObject();
                   o.put("acc", NovaAccessibility.inst != null);
                   o.put("capturing", NovaProjectionService.active);
+                  o.put("overlay", Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(getContext()));
                   o.put("sdk", Build.VERSION.SDK_INT);
                   o.put("fg", NovaAgentCore.fgPkg());
                   o.put("evt", NovaAccessibility.evtCount);
                   call.resolve(o);
+              }
+
+              @PluginMethod
+              public void requestOverlayPermission(PluginCall call) {
+                  try {
+                      if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(getContext())) {
+                          Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                              android.net.Uri.parse("package:" + getContext().getPackageName()));
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          getContext().startActivity(i);
+                      }
+                      JSObject o = new JSObject();
+                      o.put("granted", Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(getContext()));
+                      call.resolve(o);
+                  } catch (Exception e) { call.reject("overlay_settings: " + e.getMessage()); }
+              }
+
+              @PluginMethod
+              public void setOverlayStatus(PluginCall call) {
+                  String state = call.getString("state", "READY");
+                  String task = call.getString("task", "");
+                  NovaProjectionService.updateBubble(state, task);
+                  call.resolve();
               }
 
               /* Clear (false) or raise (true) the hard stop flag that aborts native actions in flight. */
@@ -3460,6 +3654,20 @@ jobs:
           os.makedirs(R + '/values', exist_ok=True)
           open(R + '/values/nova_colors.xml', 'w').write('<?xml version="1.0" encoding="utf-8"?><resources><color name="nova_icon_bg">#000000</color></resources>')
           PYEOF
+          # Explicitly bind the generated NOVA launcher assets in the Android manifest.
+          M=android/app/src/main/AndroidManifest.xml
+          if grep -q 'android:icon="' "$M"; then
+            sed -i 's|android:icon="[^"]*"|android:icon="@mipmap/ic_launcher"|' "$M"
+          else
+            sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' "$M"
+          fi
+          if grep -q 'android:roundIcon="' "$M"; then
+            sed -i 's|android:roundIcon="[^"]*"|android:roundIcon="@mipmap/ic_launcher_round"|' "$M"
+          else
+            sed -i 's|<application|<application android:roundIcon="@mipmap/ic_launcher_round"|' "$M"
+          fi
+          grep -q 'android:icon="@mipmap/ic_launcher"' "$M" || (echo "NOVA launcher icon reference missing" && exit 1)
+          grep -q 'android:roundIcon="@mipmap/ic_launcher_round"' "$M" || (echo "NOVA round launcher icon reference missing" && exit 1)
       - run: npx cap sync android
       - name: Same signing key and higher version for every build
         run: |
@@ -3477,6 +3685,13 @@ jobs:
               defaultConfig { versionCode ${{ github.run_number }} }
           }
           EOF
+      - name: Add NOVA assistant gesture
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          cp NovaAssistActivity.java android/app/src/main/java/com/nova/assistant/
+          mkdir -p android/app/src/main/assets && cp nova-live.html android/app/src/main/assets/
+          sed -i 's|</application>|<activity android:name=".NovaAssistActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter></activity></application>|' $M
+          grep -q "NovaAssistActivity" $M || (echo "assist activity not added" && exit 1)
       - run: cd android && chmod +x gradlew && for i in 1 2 3; do ./gradlew assembleDebug --no-daemon && break; echo "Gradle attempt $i failed"; if [ $i -eq 3 ]; then exit 1; fi; sleep 20; done
       - uses: actions/upload-artifact@v4
         with:
