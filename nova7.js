@@ -631,13 +631,19 @@
   }
   window.__novaLive = lookAt;
   window.__novaCircle = function (b64) { return lookAt('The user circled this part of the screen. Explain what it is, in Telugu.', b64); };
+  /* Chat never starts Agent Mode; the bar's Agent switch calls __novaAgent. */
   window.__novaAssist = function (c) {
     lastReply = null;
-    var t = String(c).toLowerCase();
-    if (ACTIVE[S.state] && /^(stop|cancel|ఆపు|ఆపేయి)/.test(t)) { agentOff(); return 'agent'; }
-    if (ACTIVE[S.state] || /screen|స్క్రీన్|scroll|స్క్రోల్|\btap\b|click|క్లిక్|తెరిచి|ఓపెన్ చేసి|పంపు|పంపించు|\bsend\b|search (in|on)|లో వెతుకు/.test(t)) { run(c); return 'agent'; }
+    if (ACTIVE[S.state] && /^(stop|cancel|ఆపు|ఆపేయి)/i.test(String(c))) { agentOff(); return 'agent'; }
     if (window.__novaCmd) window.__novaCmd(c, 0, false);
     return 'chat';
+  };
+  window.__novaAgent = function (c) {
+    var t = String(c).trim();
+    if (/^(stop|cancel|ఆపు|ఆపేయి)/i.test(t)) agentOff();
+    else if (/^(pause|పాజ్)/i.test(t)) pauseTask();
+    else if (/^(resume|continue|కొనసాగించు)/i.test(t)) resumeSaved();
+    else startTask(t);
   };
   var chips = $('nvChips') || document.querySelector('.quick');
   if (chips && AG && !$('novaAssistSet')) {
@@ -646,5 +652,80 @@
     sb.addEventListener('click', function () { AG.assistSettings(); });
     chips.appendChild(sb);
   }
+  /* ---- Task memory, resume, workflows, preferences and Control Center ---- */
+  var SECRET = /password|passcode|otp|\bpin\b|cvv|పాస్‌?వర్డ్|ఓటీపీ|\d{4,}/i;
+  function load(k, d) { try { return JSON.parse(localStorage.getItem('nova7_' + k)) || d; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem('nova7_' + k, JSON.stringify(v)); } catch (e) {} }
+  var task = load('task', null), history = load('history', []), flows = load('flows', []), live = false;
+  if (task && task.status === 'RUNNING') { task.status = 'INTERRUPTED'; save('task', task); }
+
+  function startTask(goal, resumed) {
+    var busy = ACTIVE[S.state];
+    run(goal);
+    if (busy) return;
+    var prefs = load('prefs', '');
+    if (prefs) S.notes.push('User preferences: ' + prefs);
+    if (resumed) S.notes.push('This task was interrupted. Some steps may already be done: check the screen first and do not repeat them.');
+  }
+  function resumeSaved() {
+    if (S.paused) { resumeTask(); return; }
+    if (task && task.status !== 'COMPLETED') startTask(task.goal, true); else say('కొనసాగించాల్సిన పని లేదు.');
+  }
+  setInterval(function () {
+    var on = !!ACTIVE[S.state];
+    if (on && S.goal && !SECRET.test(S.goal)) { live = true; task = { goal: S.goal, steps: S.steps, status: 'RUNNING', t: Date.now() }; save('task', task); }
+    else if (!on && live) {
+      live = false;
+      task.status = S.state === 'COMPLETED' ? 'COMPLETED' : 'STOPPED'; task.steps = S.steps; save('task', task);
+      history.unshift(task); history = history.slice(0, 20); save('history', history);
+    }
+    if ($('novaCC')) refresh();
+  }, 1500);
+
+  function el(tag, text, parent, tap) {
+    var e = document.createElement(tag); e.textContent = text || '';
+    if (tag === 'button') { e.type = 'button'; e.style.cssText = 'margin:4px;padding:10px 14px;border-radius:18px;border:0;background:#33343a;color:#fff'; }
+    if (tap) e.addEventListener('click', tap);
+    parent.appendChild(e); return e;
+  }
+  function refresh() {
+    $('novaCCnow').textContent = ACTIVE[S.state] ? '▶ ' + S.state + ' • step ' + S.steps + ' • ' + clip(S.goal, 80)
+      : task ? 'చివరి పని (' + task.status + '): ' + clip(task.goal, 80) : 'పని ఏదీ లేదు';
+  }
+  function center() {
+    var old = $('novaCC'); if (old) old.remove();
+    var box = el('div', '', document.body); box.id = 'novaCC';
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;overflow:auto;background:#101116;color:#fff;padding:40px 16px';
+    el('button', '✕ మూసేయి', box, function () { box.remove(); });
+    el('h3', '🛡️ Control Center', box);
+    var perms = el('p', '…', box);
+    AG.status().then(function (st) {
+      perms.textContent = Object.keys(st).filter(function (k) { return typeof st[k] === 'boolean'; })
+        .map(function (k) { return (st[k] ? '✅ ' : '❌ ') + k; }).join('   ');
+    }).catch(function () { perms.textContent = 'అనుమతుల వివరాలు రాలేదు'; });
+    el('p', '', box).id = 'novaCCnow';
+    el('button', '⏸ Pause', box, pauseTask);
+    el('button', '▶ Resume', box, resumeSaved);
+    el('button', '⏹ Stop All', box, function () { agentOff(); });
+    el('button', '🔘 Assistant సెట్టింగ్', box, function () { AG.assistSettings(); });
+    el('h4', 'నా ఇష్టాలు (agent గుర్తుంచుకోవాల్సినవి)', box);
+    var input = el('textarea', '', box); input.value = load('prefs', ''); input.style.cssText = 'width:100%;height:70px';
+    el('button', 'Save', box, function () { if (SECRET.test(input.value)) { say('పాస్‌వర్డ్‌లు, నంబర్లు సేవ్ చేయను.'); return; } save('prefs', input.value.slice(0, 500)); });
+    el('h4', '⭐ Workflows (నొక్కితే నడుస్తుంది)', box);
+    flows.forEach(function (g) { el('button', clip(g, 50), box, function () { box.remove(); startTask(g); }); });
+    el('h4', 'చరిత్ర (⭐ నొక్కితే workflow అవుతుంది)', box);
+    history.forEach(function (h) {
+      el('button', '⭐ ' + h.status + ' • ' + clip(h.goal, 50), box, function () {
+        if (flows.indexOf(h.goal) < 0) { flows.push(h.goal); save('flows', flows); } center();
+      });
+    });
+    el('button', '🗑 అన్నీ తుడిచేయి', box, function () {
+      task = null; history = []; flows = []; save('task', null); save('history', []); save('flows', []); save('prefs', ''); center();
+    });
+    refresh();
+  }
+  var bar = $('nvChips') || document.querySelector('.quick');
+  if (bar && AG && !$('novaCCbtn')) el('button', '🛡️ Control Center', bar, center).id = 'novaCCbtn';
+
   window.NovaAgent = { run: run, stop: agentOff, off: agentOff, open: panel, pause: pauseTask, resume: resumeTask, describe: describe, state: function () { return S.state; }, session: function () { return { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg, active: !!ACTIVE[S.state] }; }, version: '7.0.0' };
 })();
