@@ -598,7 +598,7 @@ public class NovaAssistActivity extends Activity {
                 if (isFinishing() || id != asked) return;
                 if (answer.length() == 0) answer.append(out);
                 reply.setText(mine + out);
-                speak(out);
+                speak(out, true);
                 if (!live) handler.postDelayed(again, 2000);
             });
         }).start());
