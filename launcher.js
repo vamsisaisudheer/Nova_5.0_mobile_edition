@@ -348,6 +348,40 @@
   }
 
   /* ---------- NOVA commands ---------- */
+  /* Telugu pronunciation -> Latin letters -> consonant skeleton, to match any installed app. */
+  function latin(x) {
+    var C = 'క k ఖ k గ g ఘ g ఙ n చ ch ఛ ch జ j ఝ j ఞ n ట t ఠ t డ d ఢ d ణ n త t థ t ద d ధ d న n ప p ఫ ph బ b భ b మ m య y ర r ఱ r ల l ళ l వ v శ sh ష sh స s హ h'.split(' ');
+    var V = 'అ a ఆ a ఇ i ఈ i ఉ u ఊ u ఎ e ఏ e ఐ ai ఒ o ఓ o ఔ au ా a ి i ీ i ు u ూ u ె e ే e ై ai ొ o ో o ౌ au ం n'.split(' ');
+    var m = {}, i, out = '';
+    for (i = 0; i < C.length; i += 2) m[C[i]] = C[i + 1];
+    for (i = 0; i < V.length; i += 2) m[V[i]] = V[i + 1];
+    x = String(x).toLowerCase();
+    for (i = 0; i < x.length; i++) out += m[x[i]] !== undefined ? m[x[i]] : (/[a-z0-9]/.test(x[i]) ? x[i] : '');
+    return out;
+  }
+  function sounds(x) {
+    return x.replace(/wh|w/g, 'v').replace(/ph/g, 'f').replace(/chr/g, 'kr').replace(/c(?=[eiy])/g, 's')
+      .replace(/ck|c|q/g, 'k').replace(/x/g, 'ks').replace(/z/g, 's').replace(/[aeiouyh]/g, '').replace(/(.)\1+/g, '$1');
+  }
+  function alike(a, b) {
+    if (!a || !b) return 0;
+    var row = [], i, j, diag, old;
+    for (j = 0; j <= b.length; j++) row[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      diag = row[0]; row[0] = i;
+      for (j = 1; j <= b.length; j++) { old = row[j]; row[j] = Math.min(old + 1, row[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1)); diag = old; }
+    }
+    return 1 - row[b.length] / Math.max(a.length, b.length);
+  }
+  function findBySound(name) {
+    var said = latin(name), best = null, top = 0.6;
+    for (var i = 0; i < apps.length; i++) {
+      var n = latin(apps[i].name), m = 0.7 * alike(sounds(said), sounds(n)) + 0.3 * alike(said, n);
+      if (m >= top) { top = m; best = apps[i]; }
+    }
+    return best;
+  }
+
   function findApp(name) {
     var q0 = norm(name); q0 = ALIAS[q0] || q0; q0 = norm(q0);
     if (!q0) return null;
@@ -358,7 +392,7 @@
       if (!st && n.indexOf(q0) === 0) st = apps[i];
       if (!inc && q0.length >= 3 && n.indexOf(q0) > -1) inc = apps[i];
     }
-    return st || inc;
+    return st || inc || (/[\u0C00-\u0C7F]/.test(name) ? findBySound(name) : null);
   }
 
   function handleCommand(t) {
@@ -367,10 +401,16 @@
     var name = null, m = t.match(/^(?:please\s+)?(?:open|launch|start|run)\s+(.+)$/i);
     if (m) name = m[1];
     if (!name) {
-      var m2 = t.match(/^(.+?)\s*(?:ఓపెన్(?:\s*చేయి|\s*చెయ్యి|\s*చేయండి)?|తెరువు|తెరవండి|తెరవు|స్టార్ట్(?:\s*చేయి)?)\s*$/);
+      var m2 = t.match(/^(.+?)\s*(?:ఓపెన్(?:\s*చేయి|\s*చెయ్యి|\s*చేయండి|\s*చెయ్)?|తెరువు|తెరవండి|తెరవు|స్టార్ట్(?:\s*చేయి)?)\s*$/);
       if (m2) name = m2[1];
     }
+    if (!name) {
+      var m3 = t.match(/^(?:ఓపెన్(?:\s*చేయి|\s*చెయ్యి|\s*చేయండి)?|తెరువు)\s+(.+?)\s*$/);
+      if (m3) name = m3[1];
+    }
     if (!name) return false;
+    name = name.replace(/[.!?]+$/, '').replace(/\s*(?:యాప్)?(?:ని|ను)?$/, '');
+    if (name.split(/\s+/).length > 3) return false;
     name = name.replace(/^the\s+/i, '').replace(/\s+app$/i, '');
     var a = findApp(name);
     if (!a) return false;
@@ -978,6 +1018,19 @@
       if (!t || !/^(INPUT|TEXTAREA)$/.test(t.tagName) || root.contains(t)) return;
       if (handleCommand(t.value)) { e.stopImmediatePropagation(); e.preventDefault(); t.value = ''; toast('Opening\u2026'); }
     }, true);
+
+    /* Typed, voice and Hey NOVA commands all go through send(): open apps directly, no "tap to open" button. */
+    var baseSend = window.send;
+    if (typeof baseSend === 'function') window.send = function (raw) {
+      var box = document.getElementById('prompt'), text = String(raw != null ? raw : (box ? box.value : '')).trim();
+      var cmd = text.replace(/^(hey\s+)?nova[,\s]+/i, '').replace(/[.!]+$/, '');
+      if (cmd && handleCommand(cmd)) {
+        if (box) box.value = '';
+        if (typeof window.addMsg === 'function') { window.addMsg(text, 'YOU'); window.addMsg('తెరుస్తున్నాను', 'NOVA'); }
+        return Promise.resolve();
+      }
+      return baseSend.apply(this, arguments);
+    };
 
     window.novaLauncher = {
       openDrawer: openDrawer,

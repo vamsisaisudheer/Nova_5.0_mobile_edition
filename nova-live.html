@@ -4,6 +4,7 @@ function ui(t) { Live.text(t); }
 function hush() { playing.forEach(function (s) { try { s.stop(); } catch (e) {} }); playing = []; at = 0; }
 function play(b64) {
   if (quiet) return;
+  Live.level(0.5);
   var raw = atob(b64), n = raw.length / 2, buf = out.createBuffer(1, n, 24000), d = buf.getChannelData(0);
   for (var i = 0; i < n; i++) { var v = raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8); d[i] = (v > 32767 ? v - 65536 : v) / 32768; }
   var s = out.createBufferSource(); s.buffer = buf; s.connect(out.destination);
@@ -16,7 +17,9 @@ async function streamMic() {
   inCtx.createMediaStreamSource(mic).connect(proc); proc.connect(inCtx.destination);
   proc.onaudioprocess = function (e) {
     if (paused || ws.readyState !== 1) return;
-    var f = e.inputBuffer.getChannelData(0), bin = '';
+    var f = e.inputBuffer.getChannelData(0), bin = '', sum = 0;
+    for (var j = 0; j < f.length; j++) sum += f[j] * f[j];
+    var rms = Math.sqrt(sum / f.length); if (rms > 0.01) Live.level(rms * 8);
     for (var i = 0; i < f.length; i++) { var v = Math.max(-1, Math.min(1, f[i])) * 32767 | 0; bin += String.fromCharCode(v & 255, (v >> 8) & 255); }
     ws.send(JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: 'audio/pcm;rate=16000' } } }));
   };
@@ -41,7 +44,7 @@ function start(key) {
     ws.send(JSON.stringify({ setup: { model: 'models/gemini-3.8-live', outputAudioTranscription: {},
       tools: [{ functionDeclarations: [{ name: 'phone_task', description: 'Do something on the user phone: open an app, call, message, alarm, search or tap. Call only when the user asks for an action.',
         parameters: { type: 'OBJECT', properties: { command: { type: 'STRING', description: 'The request in the user own words and language' } }, required: ['command'] } }] }],
-      systemInstruction: { parts: [{ text: 'You are Nova, a friendly voice assistant. Reply briefly in the language the user speaks, usually Telugu. You may receive screenshots of the user screen; use them when asked, and ignore the Nova overlay in them.' }] } } }));
+      systemInstruction: { parts: [{ text: 'You are Nova, a friendly voice assistant. Reply briefly in the language the user speaks, usually Telugu. The current date and time is ' + new Date().toString() + '. You may receive screenshots of the user screen; use them when asked, and ignore the Nova overlay in them.' }] } } }));
   };
   ws.onmessage = async function (ev) {
     var m = JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text());
