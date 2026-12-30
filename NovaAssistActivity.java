@@ -127,22 +127,17 @@ public class NovaAssistActivity extends Activity {
         header.setBackground(round(0xEE26272B, 24));
         header.setVisibility(View.GONE);
         panel.addView(header, new LinearLayout.LayoutParams(-2, -2));
-        TextView screen = button("▣  Share screen with Nova Live", v -> startLive(true));
-        screen.setBackground(round(0xEE26272B, 24));
-        panel.addView(screen, new LinearLayout.LayoutParams(-2, -2));
-
-        TextView circle = button("⭕ సర్కిల్ చేసి అడుగు", v -> startCircle(root));
-        circle.setBackground(round(0xEE26272B, 24));
-        panel.addView(circle, new LinearLayout.LayoutParams(-2, -2));
-
-        final TextView agent = button("", null);
-        Runnable paint = () -> {
-            agent.setText(agentOn ? "🤖 Agent: ON" : "🤖 Agent: OFF");
-            agent.setBackground(round(agentOn ? 0xFF2E7D5B : 0xEE26272B, 24));
-        };
-        agent.setOnClickListener(v -> { agentOn = !agentOn; paint.run(); });
-        paint.run();
-        panel.addView(agent, new LinearLayout.LayoutParams(-2, -2));
+        TextView screen = button("▣ Screen Live", v -> startLive(true));
+        TextView circle = button("⭕ Circle", v -> startCircle(root));
+        LinearLayout tools = new LinearLayout(this);
+        for (TextView t : new TextView[]{screen, circle}) {
+            t.setTextSize(13);
+            t.setBackground(round(0xEE26272B, 22));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+            tp.rightMargin = dp(8);
+            tools.addView(t, tp);
+        }
+        panel.addView(tools);
 
         reply = new TextView(this);
         reply.setTextColor(Color.WHITE);
@@ -260,7 +255,7 @@ public class NovaAssistActivity extends Activity {
         live = true; paused = false; share = screenOn;
         handler.removeCallbacksAndMessages(null);
         FrameLayout root = (FrameLayout) panel.getParent();
-        while (panel.getChildAt(0) instanceof TextView) panel.removeViewAt(0);
+        while (panel.getChildAt(0) != orb.getParent() && panel.getChildAt(0) != barBox) panel.removeViewAt(0);
         panel.removeView(reply);
         barBox.setVisibility(View.GONE);
 
@@ -325,6 +320,15 @@ public class NovaAssistActivity extends Activity {
         card.addView(row);
         TextView chat = button("💬 Chat కి వెళ్ళు", v -> backToChat());
         card.addView(chat);
+        final TextView voiceBtn = button(maleVoice() ? "🗣 మగ గొంతు (మార్చు)" : "🗣 ఆడ గొంతు (మార్చు)", null);
+        voiceBtn.setOnClickListener(v -> {
+            boolean male = !maleVoice();
+            getSharedPreferences("nova_live", MODE_PRIVATE).edit().putBoolean("male", male).apply();
+            voiceBtn.setText(male ? "🗣 మగ గొంతు (మార్చు)" : "🗣 ఆడ గొంతు (మార్చు)");
+            stopEngine();
+            realLive();
+        });
+        card.addView(voiceBtn);
         panel.addView(card, 0, new LinearLayout.LayoutParams(-1, -2));
         ((LinearLayout) orb.getParent()).setGravity(Gravity.END);
         LinearLayout controls = (LinearLayout) orb.getParent();
@@ -359,9 +363,15 @@ public class NovaAssistActivity extends Activity {
             runOnUiThread(() -> {
                 if (MainActivity.self == null || cmd.trim().isEmpty()) return;
                 if (openIfAsked(cmd.trim())) return;
-                if (agentOn && isFinishing()) { MainActivity.self.eval("window.__novaAgent(" + org.json.JSONObject.quote(cmd.trim()) + ")", null); return; }
-                if (agentOn) { runAgent(cmd.trim()); return; }
+                if (agentOn && !isChatJob(cmd) && isFinishing()) { MainActivity.self.eval("window.__novaAgent(" + org.json.JSONObject.quote(cmd.trim()) + ")", null); return; }
+                if (agentOn && !isChatJob(cmd)) { runAgent(cmd.trim()); return; }
                 MainActivity.self.assist(cmd.trim(), mode -> {
+                    /* Tell Live what the app answered, so it can ask for "confirm" or "cancel" aloud. */
+                    if (!"\"agent\"".equals(mode)) handler.postDelayed(() -> MainActivity.self.eval(
+                            "(window.speechSynthesis&&speechSynthesis.cancel(),window.__novaPoll().t)", json -> {
+                        if (engine != null && json.length() > 2) engine.evaluateJavascript("send({text:'Nova app result: '+" + json
+                                + "+'. Tell the user briefly. If it needs confirmation, ask them to say confirm or cancel.'})", null);
+                    }), 3000);
                     /* Screen tasks need the app underneath to be visible, so close the bar. */
                     if ("\"agent\"".equals(mode)) handler.postDelayed(() -> minimize(), 2500);
                 });
@@ -403,7 +413,7 @@ public class NovaAssistActivity extends Activity {
                 });
                 engine.setWebViewClient(new android.webkit.WebViewClient() {
                     @Override public void onPageFinished(android.webkit.WebView w, String url) {
-                        w.evaluateJavascript("start(" + org.json.JSONObject.quote(key) + ")", null);
+                        w.evaluateJavascript("start(" + org.json.JSONObject.quote(key) + ",'" + (maleVoice() ? "Puck" : "Kore") + "')", null);
                     }
                 });
                 panel.addView(engine, new LinearLayout.LayoutParams(1, 1));
@@ -665,6 +675,26 @@ public class NovaAssistActivity extends Activity {
 
     private static float level;
 
+    /* Of the recognizer's guesses, prefer the one that names an installed app ("open ..."). */
+    static String pick(android.content.Context ctx, ArrayList<String> guesses) {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        java.util.List<android.content.pm.ResolveInfo> apps = null;
+        String chosen = guesses.get(0);
+        double top = 0.6;
+        for (String g : guesses) {
+            String t = g.toLowerCase().replace("\u200c", "");
+            if (!t.matches("(?s).*(open|ఓపెన్|ఒపెన్|తెరువు|తెరవు|తెరవండి).*")) continue;
+            String said = latin(t.replaceAll("\\bopen\\b|ఓపెన్|ఒపెన్|తెరువు|తెరవు|తెరవండి|చేయండి|చెయ్యి|చేయి|చెయ్|యాప్", " "));
+            if (apps == null) apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+            for (android.content.pm.ResolveInfo r : apps) {
+                String label = latin(r.loadLabel(pm).toString());
+                double m = 0.7 * alike(sounds(said), sounds(label)) + 0.3 * alike(said, label);
+                if (m > top) { top = m; chosen = g; }
+            }
+        }
+        return chosen;
+    }
+
     /* Opens "open whatsapp" / "వాట్సాప్ ఓపెన్ చేయి" natively, from the visible bar or the accessibility service. */
     private boolean openIfAsked(String cmd) {
         String t = cmd.toLowerCase().replace("\u200c", "");
@@ -736,6 +766,10 @@ public class NovaAssistActivity extends Activity {
         return 1.0 - (double) row[b.length()] / Math.max(a.length(), b.length());
     }
 
+    private boolean maleVoice() {
+        return getSharedPreferences("nova_live", MODE_PRIVATE).getBoolean("male", false);
+    }
+
     private void backToChat() {
         stopEngine();
         stopWake();
@@ -743,6 +777,12 @@ public class NovaAssistActivity extends Activity {
         Intent i = new Intent(this, NovaAssistActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(i);
+    }
+
+    /* Calls, messages, alarms and their yes/no already work in the chat feature: much faster than agent planning. */
+    private static boolean isChatJob(String cmd) {
+        return cmd.toLowerCase().matches("(?s).*(\\bcall\\b|message|\\bsms\\b|\\bsend\\b|alarm|timer|remind|confirm|cancel|కాల్|మెసేజ్|సందేశం|పంపు|పంపించు|అలారం|టైమర్|గుర్తు చేయి|కన్ఫర్మ్|క్యాన్సిల్|కాన్సిల్).*")
+                || cmd.trim().toLowerCase().matches("(yes|no|ok|okay|అవును|వద్దు|సరే|ఓకే)[.! ]*");
     }
 
     private void startCircle(final FrameLayout root) {
@@ -820,12 +860,13 @@ public class NovaAssistActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "te-IN");
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
         rec.startListening(i);
     }
 
     private String first(Bundle b) {
         ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-        return l == null || l.isEmpty() || l.get(0).isEmpty() ? null : l.get(0);
+        return l == null || l.isEmpty() || l.get(0).isEmpty() ? null : pick(this, l);
     }
 
     private void send(String cmd) {
@@ -848,14 +889,15 @@ public class NovaAssistActivity extends Activity {
             speak(now, true);
             return;
         }
-        if (agentOn) { runAgent(c); return; }
+        final boolean chatJob = isChatJob(c);
+        if (agentOn && !chatJob) { runAgent(c); return; }
         if ((live && share) || c.toLowerCase().contains("screen") || c.contains("స్క్రీన్")) {
             capture(null, true, b64 -> {
                 askScreen(c, b64);
             });
             return;
         }
-        if (!c.toLowerCase().matches("(?s).*(open|call|send|play|alarm|timer|remind|torch|volume|message|తెరువు|తెరిచి|ఓపెన్|కాల్|పంపు|పెట్టు|చేయి|వేయి|ఆపు|అలారం).*")) {
+        if (!chatJob && !c.toLowerCase().matches("(?s).*(open|call|send|confirm|cancel|yes|no|sms|కన్ఫర్మ్|క్యాన్సిల్|అవును|సరే|వద్దు|మెసేజ్|play|alarm|timer|remind|torch|volume|message|తెరువు|తెరిచి|ఓపెన్|కాల్|పంపు|పెట్టు|చేయి|వేయి|ఆపు|అలారం).*")) {
             askScreen(c, null);
             return;
         }

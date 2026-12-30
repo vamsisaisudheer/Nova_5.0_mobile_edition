@@ -77,7 +77,7 @@
   var VISION = { gemini: 1, openai: 1, grok: 1, custom: 1, meta: 1 };
   function post(url, headers, body, ms) {
     var ac = new AbortController(); S.ac = ac;
-    var t = setTimeout(function () { try { ac.abort(); } catch (e) {} }, ms || 45000);
+    var t = setTimeout(function () { try { ac.abort(); } catch (e) {} }, ms || 90000);
     return fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ac.signal })
       .then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
   }
@@ -635,6 +635,7 @@
   window.__novaAssist = function (c) {
     lastReply = null;
     if (ACTIVE[S.state] && /^(stop|cancel|ఆపు|ఆపేయి)/i.test(String(c))) { agentOff(); return 'agent'; }
+    if (/scroll|\btap\b|click|స్క్రోల్|క్లిక్|నొక్కు|తెరిచి|search .+ (in|on) |లో (వెతుకు|సెర్చ్)/i.test(String(c))) { run(c); return 'agent'; }
     if (window.__novaCmd) window.__novaCmd(c, 0, false);
     return 'chat';
   };
@@ -707,6 +708,7 @@
     el('button', '⏸ Pause', box, pauseTask);
     el('button', '▶ Resume', box, resumeSaved);
     el('button', '⏹ Stop All', box, function () { agentOff(); });
+    el('button', '🤖 Agent స్క్రీన్, సెట్టింగ్స్', box, function () { box.remove(); window.NovaAgent.open(); });
     el('button', '🔘 Assistant సెట్టింగ్', box, function () { AG.assistSettings(); });
     el('h4', 'నా ఇష్టాలు (agent గుర్తుంచుకోవాల్సినవి)', box);
     var input = el('textarea', '', box); input.value = load('prefs', ''); input.style.cssText = 'width:100%;height:70px';

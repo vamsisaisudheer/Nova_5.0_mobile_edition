@@ -1,5 +1,5 @@
 <script>
-var KEY, ws, mic, out, inCtx, at = 0, playing = [], paused = false, quiet = false, said = '';
+var heard = '', KEY, ws, mic, out, inCtx, at = 0, playing = [], paused = false, quiet = false, said = '';
 function ui(t) { Live.text(t); }
 function hush() { playing.forEach(function (s) { try { s.stop(); } catch (e) {} }); playing = []; at = 0; }
 function play(b64) {
@@ -36,13 +36,13 @@ function mute(p) {
   mic = inCtx = null;
   ui('మైక్ ఆఫ్');
 }
-function start(key) {
+function start(key, voice) {
   out = new AudioContext({ sampleRate: 24000 });
   ui('Nova Live కనెక్ట్ అవుతోంది…');
   ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(key));
   ws.onopen = function () {
-    ws.send(JSON.stringify({ setup: { model: 'models/gemini-3.8-live', outputAudioTranscription: {},
-      tools: [{ functionDeclarations: [{ name: 'phone_task', description: 'Do something on the user phone: open an app, call, message, alarm, search or tap. Call only when the user asks for an action.',
+    ws.send(JSON.stringify({ setup: { model: 'models/gemini-3.8-live', generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || 'Kore' } } } }, outputAudioTranscription: {}, inputAudioTranscription: {},
+      tools: [{ functionDeclarations: [{ name: 'phone_task', description: 'Do something on the user phone: open an app, call, message, alarm, search or tap. Call when the user asks for an action, and also when they answer a confirmation: then pass exactly confirm or cancel. When the user answers a pending call or message, call it with command exactly confirm or cancel.',
         parameters: { type: 'OBJECT', properties: { command: { type: 'STRING', description: 'The request in the user own words and language' } }, required: ['command'] } }] }],
       systemInstruction: { parts: [{ text: 'You are Nova, a friendly voice assistant. Reply briefly in the language the user speaks, usually Telugu. The current date and time is ' + new Date().toString() + '. You may receive screenshots of the user screen; use them when asked, and ignore the Nova overlay in them.' }] } } }));
   };
@@ -51,13 +51,18 @@ function start(key) {
     if (m.setupComplete) { streamMic().catch(function (e) { ui('మైక్ తెరవలేకపోయాను: ' + e.name); }); return; }
     if (m.toolCall) {
       var res = m.toolCall.functionCalls.map(function (f) {
-        Live.task(String((f.args || {}).command || ''));
-        return { id: f.id, name: f.name, response: { result: 'Passed to the Nova agent. It is not finished yet; say only that you are starting.' } };
+        var cmd = String((f.args || {}).command || '').trim();
+        /* A call or message is confirmed only if the user's own voice said so. */
+        if (/^(confirm|yes)$/i.test(cmd) && !/confirm|yes|send|కన్ఫర్మ్|అవును|పంపు|సరే|ఓకే|కన్ఫామ్/i.test(heard)) return { id: f.id, name: f.name, response: { result: 'The user has not said confirm yet. Ask them.' } };
+        heard = '';
+        Live.task(cmd);
+        return { id: f.id, name: f.name, response: { result: 'Passed to Nova. Do not claim it is done. For a call or message, ask the user to say confirm or cancel.' } };
       });
       ws.send(JSON.stringify({ toolResponse: { functionResponses: res } }));
       return;
     }
     var c = m.serverContent; if (!c) return;
+    if (c.inputTranscription) heard = (heard + (c.inputTranscription.text || '')).slice(-80);
     if (c.interrupted) { hush(); said = ''; }
     ((c.modelTurn && c.modelTurn.parts) || []).forEach(function (p) { if (p.inlineData) play(p.inlineData.data); });
     if (c.outputTranscription) { said += c.outputTranscription.text || ''; ui(said); }

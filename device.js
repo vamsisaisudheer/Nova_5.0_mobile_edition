@@ -305,7 +305,7 @@
   }
 
   /* ---------- command router ---------- */
-  var YES = /^(yes|yeah|yep|yup|confirm|confirmed|ok|okay|sure|go ahead|do it|send it|avunu|ఔను|అవును|సరే|ఓకే|చేయి|చెయ్యి)(\s|$|[.!,])/;
+  var YES = /^(కన్ఫర్మ్|కన్ఫామ్|పంపు|పంపించు|yes|yeah|yep|yup|confirm|confirmed|ok|okay|sure|go ahead|do it|send it|avunu|ఔను|అవును|సరే|ఓకే|చేయి|చెయ్యి)(\s|$|[.!,])/;
   var NO = /^(no|nope|cancel|stop|don'?t|vaddu|వద్దు|కాదు|క్యాన్సిల్)(\s|$|[.!,])/;
   var ALIAS_RAW = { 'యూట్యూబ్': 'youtube', 'యూట్యూబు': 'youtube', 'వాట్సాప్': 'whatsapp', 'వాట్సప్': 'whatsapp', 'వాట్స్అప్': 'whatsapp', 'కెమెరా': 'camera', 'కెమేరా': 'camera',
     'గ్యాలరీ': 'gallery', 'గ్యాలరి': 'gallery', 'ఫోటోలు': 'photos', 'మ్యాప్స్': 'maps', 'మ్యాప్': 'maps', 'సెట్టింగ్స్': 'settings', 'సెట్టింగ్': 'settings', 'క్రోమ్': 'chrome', 'బ్రౌజర్': 'chrome',
