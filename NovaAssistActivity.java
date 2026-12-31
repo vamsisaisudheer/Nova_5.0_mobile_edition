@@ -838,8 +838,8 @@ public class NovaAssistActivity extends Activity {
 
     /* Calls, messages, alarms and their yes/no already work in the chat feature: much faster than agent planning. */
     private static boolean isChatJob(String cmd) {
-        return cmd.toLowerCase().matches("(?s).*(\\bcall\\b|message|\\bsms\\b|\\bsend\\b|alarm|timer|remind|confirm|cancel|కాల్|మెసేజ్|సందేశం|పంపు|పంపించు|అలారం|టైమర్|గుర్తు చేయి|కన్ఫర్మ్|క్యాన్సిల్|కాన్సిల్).*")
-                || cmd.trim().toLowerCase().matches("(yes|no|ok|okay|అవును|వద్దు|సరే|ఓకే)[.! ]*");
+        return cmd.toLowerCase().matches("(?s).*(\\bcall\\b|message|\\bsms\\b|\\bsend\\b|alarm|timer|remind|confirm|cancel|కాల్|ఫోన్|\\bdial\\b|మెసేజ్|సందేశం|పంపు|పంపించు|అలారం|టైమర్|గుర్తు చేయి|కన్ఫర్మ్|క్యాన్సిల్|కాన్సిల్).*")
+                || cmd.trim().toLowerCase().matches("(yes|no|ok|okay|[1-8]|ఒకటి|రెండు|మూడు|అవును|వద్దు|సరే|ఓకే)[.! ]*");
     }
 
     private void startCircle(final FrameLayout root) {

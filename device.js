@@ -81,11 +81,45 @@
     if (!pend6) return false;
     var t = String(text).replace(/[\u200b-\u200d]/g, '').toLowerCase().trim()
       .replace(/^(hey |ok |okay |హే |ఓకే )?(nova|నోవా)[,:]?\s*/, '').replace(/[.!?,\s]+$/, '');
-    if (pend6.key !== 'choose' && /^(confirm|yes|send|send it|కన్ఫర్మ్|కన్ఫామ్|కన్ఫార్మ్|కన్ఫం|అవును|సరే|ఓకే|పంపు|పంపించు)( (చేయి|చెయ్యి|చెయ్|చేయండి|it))?$/.test(t)) { doConfirm(); return true; }
+    if (pend6.key === 'choose') {
+var words = ['ఒకటి|one|first|మొదటి', 'రెండు|two|second|రెండవ', 'మూడు|three|third|మూడవ', 'నాలుగు|four|fourth', 'ఐదు|five|fifth', 'ఆరు|six', 'ఏడు|seven', 'ఎనిమిది|eight'];
+var w = t.replace(/^(number|నెంబర్|నంబర్)\s*/, '').replace(/\s*(one|నెంబర్|నంబర్|వది|వ)$/, '') || t;
+var n = /^[1-8]$/.test(w) ? +w - 1 : words.findIndex(function (x) { return new RegExp('^(' + x + ')$').test(w); });
+var o = n >= 0 ? pend6.list[n] : null;
+if (!o) { var same = pend6.list.filter(function (c) { return nrm(latin(c.name)) === nrm(latin(t)); }); if (same.length === 1) o = same[0]; }
+if (o) { pend6.pick(o); return true; }
+}
+if (pend6.key !== 'choose' && /^(confirm|yes|send|send it|కన్ఫర్మ్|కన్ఫామ్|కన్ఫార్మ్|కన్ఫం|అవును|సరే|ఓకే|పంపు|పంపించు)( (చేయి|చెయ్యి|చెయ్|చేయండి|it))?$/.test(t)) { doConfirm(); return true; }
     if (/^(no|cancel|వద్దు|క్యాన్సిల్|కాన్సిల్)( (చేయి|చెయ్యి|చెయ్|చేయండి|it))?$/.test(t)) { cancelPending(); return true; }
     return false;
   };
-  function cancelPending(silent) {
+  /* Call commands in any word order, English or Telugu, go straight to the call flow. */
+window.__novaDirect = function (text) {
+if (window.__novaConfirm(text)) return true;
+var t = String(text).replace(/[\u200b-\u200d]/g, '').trim().replace(/[.!?]+$/, '')
+.replace(/^(hey |హే )?(nova|నోవా)[,\s]+/i, '').replace(/^(please|దయచేసి)\s+/i, '');
+  if (/message|మెసేజ్|whatsapp|వాట్సాప్|schedule|remind/i.test(t)) return false;
+  /* YouTube and videos: play it, instead of letting the AI say it cannot. */
+  if (NATIVE && /youtube|యూట్యూబ్|video|వీడియో/i.test(t) && /(^|\s)(play|ప్లే|పెట్టు|వేయి|వెయ్యి|చూపించు)(\s|$)/i.test(t) && !/(^|\s)(call|కాల్|stop|pause|ఆపు)(\s|$)/i.test(t)) {
+    var skip = /^(youtube|యూట్యూబ్|యూట్యూబ్లో|లో|in|on|the|a|video|videos|వీడియో|వీడియోలు|play|ప్లే|పెట్టు|వేయి|వెయ్యి|చూపించు|చేయి|చెయ్యి|చేయండి|open|ఓపెన్|చేసి|and)$/i;
+    var q = t.split(/\s+/).filter(function (w) { return !skip.test(w); }).join(' ');
+    if (q) { addMsg(String(text), 'YOU'); doPlay(q, 'youtube').then(function (r) { say(r); }, function (e) { say('Could not open YouTube: ' + msg(e)); }); return true; }
+  }
+  var mp = t.match(/^(?:navigate to|directions to|show)\s+(.+?)(?:\s+on (?:the )?maps?)?$/i);
+  if (mp && !/map|navigate|directions|near/i.test(t)) mp = null;
+  if (!mp) mp = t.match(/^(.+?)\s*(?:కి|కు)?\s*(?:దారి చూపించు|మ్యాప్ లో చూపించు|మ్యాప్స్ లో చూపించు)$/);
+  if (!mp) mp = t.match(/^(.+?\s+(?:near me|దగ్గరలో.*))$/i);
+  if (mp) { addMsg(String(text), 'YOU'); say('Google Maps లో చూపిస్తున్నాను.'); location.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mp[1]); return true; }
+  if (/video|వీడియో/i.test(t)) return false;
+var m = t.match(/^(?:call|dial|phone|ring|make a call to)\s+(?:to\s+)?(.+)$/i) ||
+t.match(/^(.+?)\s*(?:కి|కు|ని|ki)?\s+(?:ఒకసారి\s+)?(?:కాల్|ఫోన్|call|phone)\s*(?:చేయి|చెయ్యి|చెయ్|చేయండి|చెయ్యండి|చెయ్యవా|చేయవా|కలుపు|కొట్టు|cheyi|chey)$/i);
+if (!m) return false;
+var who = m[1].replace(/\s*(కి|కు)$/, '').replace(/\s*(నెంబర్|నంబర్|number)$/i, '').trim();
+addMsg(String(text), 'YOU');
+doCall(who).then(function (r) { if (r && r.error) say(r.error); }, function (e) { say(msg(e)); });
+return true;
+};
+function cancelPending(silent) {
     var p = pend6; if (!p) return; pend6 = null; try { p.row.remove(); } catch (e) {}
     log(p.key, 'cancelled'); if (!silent) say('Cancelled.');
   }
@@ -98,38 +132,52 @@
     if (pend6) cancelPending(true);
     var bub = addMsg(title, 'NOVA');
     var row = document.createElement('div'); row.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:8px';
-    opts.slice(0, 5).forEach(function (o) {
+    opts.slice(0, 8).forEach(function (o) {
       var b = mkBtn(o.name + ' · ' + o.num); b.style.flex = 'none'; b.style.textAlign = 'left';
       b.onclick = function () { try { row.remove(); } catch (e) {} pend6 = null; cb(o); };
       row.appendChild(b);
     });
     var x = mkBtn('✖ Cancel'); x.style.flex = 'none'; x.onclick = function () { cancelPending(); }; row.appendChild(x);
     (bub.parentElement || bub).appendChild(row);
-    pend6 = { key: 'choose', run: function () {}, row: row, at: Date.now() };
+    var list = opts.slice(0, 8);
+pend6 = { key: 'choose', run: function () {}, row: row, at: Date.now(), list: list, pick: function (o) { try { row.remove(); } catch (e) {} pend6 = null; cb(o); },
+text: title + '\n' + list.map(function (o, i) { return (i + 1) + '. ' + o.name + ' · ' + o.num; }).join('\n') + '\nనెంబర్ చెప్పండి (1, 2…)' };
+window.__novaPending = function () { return pend6 ? pend6.text : ''; };
     try { speak(title); } catch (e) {}
   }
   var resolveWhy = '';
   /* Looks in NOVA's own saved contacts first, then in the phone's contacts (same list the Phone and SMS apps use). */
-  async function phoneMatches(who) {
-    var q = nrm(who), words = q.split(' ').filter(function (w) { return w.length >= 2; }), seen = {}, out = [];
-    async function run(term) {
-      try {
-        var r = await Dev.findContact({ name: term });
-        (r.contacts || []).forEach(function (c) {
-          var num = digits(c.number), k = c.name + '|' + num;
-          if (!seen[k]) { seen[k] = 1; out.push({ name: c.name, num: num, type: c.type | 0 }); }
-        });
-      } catch (e) {}
-    }
-    await run(String(who).trim());
-    if (!out.length) for (var i = 0; i < words.length; i++) await run(words[i]);
-    out.forEach(function (c) {
-      var n = nrm(c.name);
-      c.sc = n === q ? 100 : n.indexOf(q) === 0 ? 80 : n.indexOf(q) > -1 ? 60 : words.filter(function (w) { return n.indexOf(w) > -1; }).length * 20;
-    });
-    return out.filter(function (c) { return c.sc > 0; }).sort(function (a, b) { return b.sc - a.sc; });
-  }
-  async function resolveContact(who) {
+  /* Telugu to English letters, then a loose consonant key, so a spoken Telugu name finds an English contact. */
+function latin(s) {
+var C = { 'క':'k','ఖ':'k','గ':'g','ఘ':'g','చ':'ch','ఛ':'ch','జ':'j','ఝ':'j','ట':'t','ఠ':'t','డ':'d','ఢ':'d','ణ':'n','త':'t','థ':'t','ద':'d','ధ':'d','న':'n','ప':'p','ఫ':'f','బ':'b','భ':'b','మ':'m','య':'y','ర':'r','ఱ':'r','ల':'l','ళ':'l','వ':'v','శ':'s','ష':'s','స':'s','హ':'h','ఙ':'n','ఞ':'n' };
+var V = { 'అ':'a','ఆ':'a','ఇ':'i','ఈ':'i','ఉ':'u','ఊ':'u','ఋ':'ru','ఎ':'e','ఏ':'e','ఐ':'ai','ఒ':'o','ఓ':'o','ఔ':'au','ా':'a','ి':'i','ీ':'i','ు':'u','ూ':'u','ృ':'ru','ె':'e','ే':'e','ై':'ai','ొ':'o','ో':'o','ౌ':'au','ం':'n','ః':'h' };
+var out = '', ch = String(s);
+for (var i = 0; i < ch.length; i++) {
+var x = ch[i];
+if (C[x]) { out += C[x]; var n = ch[i + 1]; if (n !== '్' && !(n >= 'ా' && n <= 'ౌ')) out += 'a'; }
+else if (V[x]) out += V[x];
+else if (x !== '్' && x !== '\u200c' && x !== '\u200d') out += x;
+}
+return out.toLowerCase();
+}
+function skel(w) {
+w = latin(w).replace(/w/g, 'v').replace(/z/g, 'j').replace(/ph/g, 'f').replace(/c(?!h)/g, 'k').replace(/([tdkgbs])h/g, '$1').replace(/y$/, 'i').replace(/m(?=[^aeiouym])/g, 'n');
+return (w.charAt(0) + w.slice(1).replace(/[aeiouyh]/g, '')).replace(/(.)\1+/g, '$1');
+}
+async function phoneMatches(who) {
+var q = nrm(latin(who)), words = q.split(' ').filter(Boolean), seen = {}, out = [];
+var r = await Dev.findContact({ name: '' });
+(r.contacts || []).forEach(function (c) {
+var num = digits(c.number), k = c.name + '|' + String(num).slice(-10);
+if (seen[k]) return; seen[k] = 1;
+var n = nrm(latin(c.name)), parts = n.split(' ').map(skel);
+var hit = words.filter(function (w) { var sw = skel(w); return parts.some(function (p) { return p === sw || (sw.length >= 3 && p.indexOf(sw) === 0); }); }).length;
+var sc = n === q ? 100 : n.indexOf(q) === 0 ? 80 : n.indexOf(q) > -1 ? 60 : words.length && hit === words.length ? 50 : hit * 20;
+if (sc > 0) out.push({ name: c.name, num: num, type: c.type | 0, sc: sc });
+});
+return out.sort(function (a, b) { return b.sc - a.sc; });
+}
+async function resolveContact(who) {
     var q = String(who).trim(), c = null;
     /* A spoken or typed phone number needs no contact lookup. */
     if (/^\+?[\d\s()-]+$/.test(q) && q.replace(/\D/g, '').length >= 8) return { name: q, num: q.replace(/[^\d+]/g, '') };
@@ -139,16 +187,10 @@
     if (!(await ensurePerm('contacts'))) { resolveWhy = 'perm'; return null; }
     var all = await phoneMatches(q);
     if (!all.length) return null;
-    var top = all[0].sc, best = all.filter(function (x) { return x.sc >= top; }), names = {};
-    best.forEach(function (x) { names[x.name] = 1; });
-    if (Object.keys(names).length > 1) return { pick: best };
-    var mob = best.filter(function (x) { return x.type === 2; });
-    if (mob.length === 1) return mob[0];
-    var nums = {}; best.forEach(function (x) { nums[x.num] = 1; });
-    if (best.length === 1 || Object.keys(nums).length === 1) return best[0];
-    return { pick: best };
-  }
-  async function withContact(who, next) {
+    /* One match goes straight to Confirm; otherwise the user sees every related contact and picks. */
+return all.length === 1 ? all[0] : { pick: all.slice(0, 8) };
+}
+async function withContact(who, next) {
     resolveWhy = '';
     var c = await resolveContact(who);
     if (!c) return { error: resolveWhy === 'perm' ? 'I need Contacts permission to look up "' + who + '". Open ☰ → Device Center → Grant permissions.' : 'I could not find "' + who + '" in NOVA contacts or your phone contacts. Say the name exactly as it is saved, or say the number.' };
@@ -234,6 +276,7 @@
   async function doPlay(query, app) {
     var r = await Dev.playSong({ query: query, app: app || '' });
     log('play_song', r.autoplay ? 'requested' : 'search-opened', query + ' @ ' + r.app);
+    if (r.app === 'youtube-video') return 'Opened the first YouTube video for "' + query + '".';
     if (r.autoplay) return 'Asked ' + (r.app === 'default' ? 'your music app' : /spotify/.test(r.app) ? 'Spotify' : /youtube/.test(r.app) ? 'YouTube Music' : 'the music app') + ' to play "' + query + '". Android cannot tell me whether playback actually started.';
     return 'No music app that can play on request was found, so I opened a YouTube search for "' + query + '". Tap a result to play it.';
   }
@@ -533,7 +576,8 @@
       var text = (raw != null ? String(raw) : ($('prompt') ? $('prompt').value : '')).trim();
       var attached = false; try { attached = typeof pending !== 'undefined' && pending && pending.length > 0; } catch (e) {}
       if (text) lastUser = text;
-      if (text && !attached && await route(text)) {
+      if (text && !attached && window.__novaDirect(text)) { var bx = document.getElementById('prompt'); if (bx && bx.value.trim() === text.trim()) bx.value = ''; return; }
+if (text && !attached && await route(text)) {
         if ($('prompt')) { $('prompt').value = ''; try { autoGrow(); } catch (e) {} }
         return;
       }

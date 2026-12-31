@@ -636,7 +636,9 @@
   /* Chat never starts Agent Mode; the bar's Agent switch calls __novaAgent. */
   window.__novaAssist = function (c) {
     lastReply = null;
-    if (window.__novaConfirm && window.__novaConfirm(c)) return 'chat';
+    if (skyCommand(c)) return 'agent';
+    if (window.__novaDirect && window.__novaDirect(c)) return 'chat';
+    if (/మెసేజ్|సందేశం|message|\bsms\b/i.test(String(c))) { window.send(c); return 'chat'; }
     if (imageCommand(c)) return 'agent';
     if (ACTIVE[S.state] && /^(stop|cancel|ఆపు|ఆపేయి)/i.test(String(c))) { agentOff(); return 'agent'; }
     if (!/whatsapp|వాట్సాప్|వాట్సప్|sms|మెసేజ్|message/i.test(String(c)) && /scroll|\btap\b|click|స్క్రోల్|క్లిక్|నొక్కు|తెరిచి|search .+ (in|on) |లో (వెతుకు|సెర్చ్)/i.test(String(c))) { run(c); return 'agent'; }
@@ -645,6 +647,8 @@
   };
   window.__novaAgent = function (c) {
     var t = String(c).trim();
+    if (skyCommand(t)) return;
+    if (window.__novaDirect && window.__novaDirect(t)) return;
     if (imageCommand(t)) return;
     if (/^(stop|cancel|ఆపు|ఆపేయి)/i.test(t)) agentOff();
     else if (/^(pause|పాజ్)/i.test(t)) pauseTask();
@@ -759,11 +763,32 @@
     if (to) makeImage(String(c).trim(), to);
     return !!to;
   }
+  /* Spots a task that needs the screen operated. Questions, messages, calls, reminders, maps and YouTube play keep their own paths. */
+  function isPhoneTask(t) {
+    if (/\?|^(how|what|why|when|who|which|where|can you tell|tell me|explain)\b|ఎలా|ఎందుకు|ఏమిటి|అంటే ఏంటి/i.test(t)) return false;
+    if (/message|మెసేజ్|సందేశం|\bsms\b|\bsend\b|పంపు|పంపించు|\bcall\b|కాల్|ఫోన్ చేయ|remind|alarm|timer|అలారం|టైమర్|గుర్తు|\bmaps?\b|మ్యాప్|near me|దగ్గరలో|directions|navigate|దారి/i.test(t)) return false;
+    if (/youtube|యూట్యూబ్|video|వీడియో/i.test(t) && /\bplay\b|ప్లే|పెట్టు|చూపించు/i.test(t) && !/whatsapp|వాట్సాప్|instagram|ఇన్స్టాగ్రామ్/i.test(t)) return false;
+    return /\b(open|go to)\b.+\b(and|then)\b|(ఓపెన్ చేసి|తెరిచి)\s+\S|\b(scroll|tap|click|swipe)\b|స్క్రోల్|క్లిక్|నొక్కు|search ?bar|సెర్చ్ ?బార్|\bsearch\b.+\b(in|on)\b|(యాప్|యూట్యూబ్|ఇన్స్టాగ్రామ్|ఫ్లిప్కార్ట్|వాట్సాప్|క్రోమ్|సెట్టింగ్స్).*(సెర్చ్|వెతుకు|ఆన్ చేయ|ఆఫ్ చేయ)|\bturn (on|off)\b|\b(like|follow|type|download|install)\b.+\b(in|on|this|the)\b|లైక్ చేయ|ఫాలో చేయ|టైప్ చేయ|డౌన్‌?లోడ్ చేయ|ఇన్‌?స్టాల్ చేయ/i.test(t);
+  }
+  /* "Sky dive <task>" or a search/scroll inside an app: the agent operates the screen. "Stop" ends it. */
+  function skyCommand(c) {
+    var t = String(c).replace(/[\u200b-\u200d]/g, '').trim().replace(/[.!?]+$/, '');
+    if (ACTIVE[S.state] && /^(stop|స్టాప్|ఆపు|ఆపేయి|ఆపేయ్)$/i.test(t)) { agentOff(); return true; }
+    var m = t.match(/^(?:hey |హే )?(?:(?:nova|నోవా)[,\s]+)?(?:sky ?dive|స్కై ?డైవ్|screen control|స్క్రీన్ కంట్రోల్)[,:\s]*(.*)$/i);
+    var goal = m ? m[1] : '';
+    if (!m && isPhoneTask(t)) goal = t;
+    if (!m && !goal) return false;
+    if (!goal) { say('ఏ పని చేయాలో చెప్పండి. ఉదాహరణ: స్కై డైవ్ యూట్యూబ్ తెరిచి తెలుగు పాటలు సెర్చ్ చేయి'); return true; }
+    window.addMsg(String(c), 'YOU');
+    startTask(goal);
+    return true;
+  }
   setTimeout(function () {
     var base = window.send;
     if (typeof base !== 'function' || !AG) return;
     window.send = function (raw) {
       var box = document.getElementById('prompt'), text = String(raw != null ? raw : (box ? box.value : '')).trim(), to = imageAsk(text);
+      if (skyCommand(text)) { if (box) box.value = ''; return; }
       if (!to) return base.apply(this, arguments);
       if (box) box.value = '';
       window.addMsg(text, 'YOU');
