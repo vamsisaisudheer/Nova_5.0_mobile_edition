@@ -636,6 +636,8 @@
   /* Chat never starts Agent Mode; the bar's Agent switch calls __novaAgent. */
   window.__novaAssist = function (c) {
     lastReply = null;
+    if (window.__novaConfirm && window.__novaConfirm(c)) return 'chat';
+    if (imageCommand(c)) return 'agent';
     if (ACTIVE[S.state] && /^(stop|cancel|ఆపు|ఆపేయి)/i.test(String(c))) { agentOff(); return 'agent'; }
     if (!/whatsapp|వాట్సాప్|వాట్సప్|sms|మెసేజ్|message/i.test(String(c)) && /scroll|\btap\b|click|స్క్రోల్|క్లిక్|నొక్కు|తెరిచి|search .+ (in|on) |లో (వెతుకు|సెర్చ్)/i.test(String(c))) { run(c); return 'agent'; }
     if (window.__novaCmd) window.__novaCmd(c, 0, false);
@@ -643,6 +645,7 @@
   };
   window.__novaAgent = function (c) {
     var t = String(c).trim();
+    if (imageCommand(t)) return;
     if (/^(stop|cancel|ఆపు|ఆపేయి)/i.test(t)) agentOff();
     else if (/^(pause|పాజ్)/i.test(t)) pauseTask();
     else if (/^(resume|continue|కొనసాగించు)/i.test(t)) resumeSaved();
@@ -733,10 +736,28 @@
 
   /* "create an image of a Dodge car in ChatGPT" -> write a professional prompt and put it in that app's box. */
   function imageAsk(text) {
-    var t = String(text || '');
+    var t = String(text || '').replace(/[\u200c\u200d]/g, '');
     if (!/image|photo|picture|poster|wallpaper|logo|prompt|ఇమేజ్|ఫోటో|చిత్రం|బొమ్మ|పోస్టర్|ప్రాంప్ట్/i.test(t)) return null;
-    if (!/create|generate|make|draw|design|ready|క్రియేట్|జనరేట్|తయారు|గీయి|డిజైన్|రెడీ/i.test(t)) return null;
+    if (!/create|generate|make|draw|design|ready|క్రియేట్|జనరేట్|జెనరేట్|చేయి|చెయ్|కావాలి|తయారు|గీయి|డిజైన్|రెడీ/i.test(t)) return null;
     return /chat ?gpt|చాట్ ?జీ ?పీ ?టీ/i.test(t) ? ['com.openai.chatgpt', 'ChatGPT'] : ['com.google.android.apps.bard', 'Gemini'];
+  }
+  /* Write the prompt, then put it in ChatGPT or Gemini. If the AI fails, the user's own words go in. */
+  function makeImage(text, to) {
+    say(to[1] + ' కోసం prompt తయారు చేస్తున్నాను…');
+    S.cancel = false;
+    var fallback = 'Create a realistic, detailed image. Request: ' + text;
+    return Promise.resolve()
+      .then(function () { return llm('You write image-generation prompts. Reply with only the final prompt, in English, under 120 words: subject, setting, composition, camera or art style, lighting, colours and detail. Start with "Create an image of". Do not mention any app.', text, null, false); })
+      .then(function (p) { return String(p || '').trim() || fallback; }, function () { return fallback; })
+      .then(function (p) { return AG.shareText({ pkg: to[0], text: p }); })
+      .then(function () { say(to[1] + ' లో prompt పెట్టాను. చూసి Send నొక్కండి.'); })
+      .catch(function (e) { say('Prompt పెట్టలేకపోయాను: ' + clip(e.message || e, 120)); });
+  }
+  /* Voice, Live and the assistant bar arrive here without going through window.send. */
+  function imageCommand(c) {
+    var to = AG && imageAsk(c);
+    if (to) makeImage(String(c).trim(), to);
+    return !!to;
   }
   setTimeout(function () {
     var base = window.send;
@@ -746,11 +767,7 @@
       if (!to) return base.apply(this, arguments);
       if (box) box.value = '';
       window.addMsg(text, 'YOU');
-      say(to[1] + ' కోసం prompt తయారు చేస్తున్నాను…');
-      S.cancel = false;
-      return llm('You write image-generation prompts. Reply with only the final prompt, in English, under 120 words: subject, setting, composition, camera or art style, lighting, colours and detail. Start with "Create an image of". Do not mention any app.', text, null, false)
-        .then(function (p) { p = String(p).trim(); return AG.shareText({ pkg: to[0], text: p }).then(function () { say(to[1] + ' లో prompt పెట్టాను. చూసి Send నొక్కండి.'); }); })
-        .catch(function (e) { say('Prompt పెట్టలేకపోయాను: ' + clip(e.message || e, 120)); });
+      return makeImage(text, to);
     };
   }, 1500);
 

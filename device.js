@@ -76,6 +76,15 @@
     if (Date.now() - p.at > 90000) { say('That request expired. Please ask again.'); log(p.key, 'expired'); return; }
     p.run();
   }
+  /* Spoken confirm/cancel from the assistant bar or Live: act on the waiting card, never send it to the AI. */
+  window.__novaConfirm = function (text) {
+    if (!pend6) return false;
+    var t = String(text).replace(/[\u200b-\u200d]/g, '').toLowerCase().trim()
+      .replace(/^(hey |ok |okay |హే |ఓకే )?(nova|నోవా)[,:]?\s*/, '').replace(/[.!?,\s]+$/, '');
+    if (pend6.key !== 'choose' && /^(confirm|yes|send|send it|కన్ఫర్మ్|కన్ఫామ్|కన్ఫార్మ్|కన్ఫం|అవును|సరే|ఓకే|పంపు|పంపించు)( (చేయి|చెయ్యి|చెయ్|చేయండి|it))?$/.test(t)) { doConfirm(); return true; }
+    if (/^(no|cancel|వద్దు|క్యాన్సిల్|కాన్సిల్)( (చేయి|చెయ్యి|చెయ్|చేయండి|it))?$/.test(t)) { cancelPending(); return true; }
+    return false;
+  };
   function cancelPending(silent) {
     var p = pend6; if (!p) return; pend6 = null; try { p.row.remove(); } catch (e) {}
     log(p.key, 'cancelled'); if (!silent) say('Cancelled.');
@@ -122,6 +131,8 @@
   }
   async function resolveContact(who) {
     var q = String(who).trim(), c = null;
+    /* A spoken or typed phone number needs no contact lookup. */
+    if (/^\+?[\d\s()-]+$/.test(q) && q.replace(/\D/g, '').length >= 8) return { name: q, num: q.replace(/[^\d+]/g, '') };
     try { c = findContact(q); } catch (e) {}
     if (c) return c;
     if (!NATIVE) return null;

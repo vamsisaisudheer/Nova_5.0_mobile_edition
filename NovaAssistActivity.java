@@ -409,16 +409,47 @@ public class NovaAssistActivity extends Activity {
         }
     }
 
+    /* Android closed NOVA in the background: start it, wait until it is ready, then open Live again. */
+    private void wakeAppThenLive() {
+        new LiveBridge().text("NOVA మొదలవుతోంది…");
+        final android.content.Context ctx = getApplicationContext();
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        startActivity(new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        h.postDelayed(new Runnable() {
+            int tries;
+            @Override public void run() {
+                final Runnable again = this;
+                if (++tries > 20) { new LiveBridge().text("NOVA యాప్ తెరిచి, మళ్ళీ Live నొక్కండి"); return; }
+                if (MainActivity.self == null) { h.postDelayed(again, 500); return; }
+                MainActivity.self.eval("typeof cfg!=='undefined'&&!!window.__novaAssist", ok -> {
+                    if (!"true".equals(ok) || MainActivity.self == null) { h.postDelayed(again, 500); return; }
+                    MainActivity.self.moveTaskToBack(true);
+                    Intent i = new Intent(ctx, NovaAssistActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    i.putExtra("live", true);
+                    sign(ctx, i);
+                    ctx.startActivity(i);
+                });
+            }
+        }, 800);
+    }
+
     private void realLive() {
-        if (MainActivity.self == null) { new LiveBridge().text("ముందు NOVA యాప్ ఒకసారి తెరవండి"); return; }
+        if (MainActivity.self == null) { wakeAppThenLive(); return; }
         handler.removeCallbacksAndMessages(null);
         waiting = true;
         if (rec != null) { rec.destroy(); rec = null; }
         if (engine != null) {
-            detachEngine();
-            panel.addView(engine, new LinearLayout.LayoutParams(1, 1));
-            engine.evaluateJavascript("if(!mic)mute(false)", null);
-            reply.setText("వింటున్నాను");
+            /* Reuse Live only while its connection is alive; a dead one looks open but hears nothing. */
+            final android.webkit.WebView old = engine;
+            old.evaluateJavascript("!!(ws&&ws.readyState<2)", alive -> {
+                if (engine != old) return;
+                if (!"true".equals(alive)) { stopEngine(); realLive(); return; }
+                detachEngine();
+                panel.addView(engine, new LinearLayout.LayoutParams(1, 1));
+                engine.evaluateJavascript("if(!mic)mute(false)", null);
+                reply.setText("వింటున్నాను");
+            });
             return;
         }
         MainActivity.self.eval("(window.speechSynthesis&&speechSynthesis.cancel(), cfg.p.gemini.key||'')", json -> {
