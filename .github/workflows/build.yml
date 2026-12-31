@@ -2170,7 +2170,7 @@ jobs:
                           ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
                           new String[]{"%" + name + "%"},
                           ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC");
-                      while (c != null && c.moveToNext() && out.length() < 12) {
+                      while (c != null && c.moveToNext() && out.length() < 5000) {
                           String n = c.getString(0), num = c.getString(1);
                           if (num == null || !seen.add(n + "|" + num.replaceAll("\\D", ""))) continue;
                           JSObject o = new JSObject();
@@ -2362,12 +2362,36 @@ jobs:
                   });
               }
 
+              /* Opens the first YouTube result's watch page so it starts playing; falls back to the search page. */
+              private void playVideo(final PluginCall call, final String q) {
+                  new Thread(() -> {
+                      String search = "https://www.youtube.com/results?search_query=" + Uri.encode(q), url = search;
+                      try {
+                          java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(search).openConnection();
+                          h.setConnectTimeout(6000);
+                          h.setReadTimeout(6000);
+                          h.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                          String html = new java.util.Scanner(h.getInputStream(), "UTF-8").useDelimiter("\\A").next();
+                          java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([\\w-]{11})\"").matcher(html);
+                          if (m.find()) url = "https://www.youtube.com/watch?v=" + m.group(1);
+                      } catch (Exception ignored) {}
+                      try {
+                          getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                          JSObject r = new JSObject();
+                          r.put("app", url.equals(search) ? "youtube-search" : "youtube-video");
+                          r.put("autoplay", !url.equals(search));
+                          call.resolve(r);
+                      } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+                  }).start();
+              }
+
               /* ---------- play a song (autoplay needs a music app that supports play-from-search) ---------- */
               @PluginMethod
               public void playSong(PluginCall call) {
                   String q = call.getString("query", "").trim();
                   String pref = call.getString("app", "");
                   if (q.isEmpty()) { call.reject("no-query"); return; }
+                  if ("youtube".equals(pref)) { playVideo(call, q); return; }
                   PackageManager pm = getContext().getPackageManager();
                   List<String> pk = new ArrayList<>();
                   if ("spotify".equals(pref)) pk.add("com.spotify.music");
