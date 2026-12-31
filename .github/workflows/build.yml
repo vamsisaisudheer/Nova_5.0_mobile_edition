@@ -476,7 +476,7 @@ jobs:
               i.putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", both);
           }
                   i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                  i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                  i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
                   i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
                   i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L);
                   i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L);
@@ -486,7 +486,7 @@ jobs:
 
               private String first(Bundle b) {
                   ArrayList<String> l = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                  return (l == null || l.isEmpty()) ? null : l.get(0);
+                  return (l == null || l.isEmpty()) ? null : NovaAssistActivity.pick(NovaWakeService.this, l);
               }
 
               private void deliver() {
@@ -1626,7 +1626,7 @@ jobs:
                               i.putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", allowed);
                           }
                           i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                          i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+                          i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
                           i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
                           i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
                           i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L);
@@ -1648,7 +1648,7 @@ jobs:
                   ArrayList<String> l = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                   if (l == null || l.isEmpty()) return;
                   JSObject o = new JSObject();
-                  o.put("text", l.get(0));
+                  o.put("text", ev.equals("final") ? NovaAssistActivity.pick(getContext(), l) : l.get(0));
                   notifyListeners(ev, o);
               }
 
@@ -3458,6 +3458,20 @@ jobs:
           /* NOVA 7.0 PRO bridge between the WebView agent engine and the native layer. */
           @CapacitorPlugin(name = "Agent")
           public class AgentPlugin extends Plugin {
+              @com.getcapacitor.PluginMethod
+              public void shareText(com.getcapacitor.PluginCall call) {
+                  String text = call.getString("text", "");
+                  android.content.Context c = NovaAccessibility.inst != null ? NovaAccessibility.inst : getContext();
+                  ((android.content.ClipboardManager) c.getSystemService(android.content.Context.CLIPBOARD_SERVICE))
+                          .setPrimaryClip(android.content.ClipData.newPlainText("NOVA prompt", text));
+                  android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                  i.setType("text/plain");
+                  i.setPackage(call.getString("pkg"));
+                  i.putExtra(android.content.Intent.EXTRA_TEXT, text);
+                  i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                  try { c.startActivity(i); call.resolve(); }
+                  catch (Exception e) { call.reject("App not found. The prompt is copied; paste it yourself."); }
+              }
               @com.getcapacitor.PluginMethod
               public void assistSettings(com.getcapacitor.PluginCall call) {
                   android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS);
