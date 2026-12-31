@@ -28,6 +28,24 @@ async function streamMic() {
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ realtimeInput: o })); }
 function frame(b64) { send({ video: { data: b64, mimeType: 'image/jpeg' } }); }
 function translateLast() { send({ text: 'Translate your last answer: if it was Telugu say it in English, otherwise in Telugu.' }); }
+var cam, camTimer;
+async function camera(on) {
+  clearInterval(camTimer);
+  if (cam) { cam.srcObject.getTracks().forEach(function (t) { t.stop(); }); cam.remove(); cam = null; }
+  if (!on) return;
+  try {
+    var st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    cam = document.createElement('video'); cam.muted = true; cam.playsInline = true; cam.srcObject = st;
+    cam.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;object-fit:cover';
+    document.body.appendChild(cam); await cam.play();
+    camTimer = setInterval(function () {
+      if (paused || !cam.videoWidth) return;
+      var c = document.createElement('canvas'); c.width = 600; c.height = 600 * cam.videoHeight / cam.videoWidth;
+      c.getContext('2d').drawImage(cam, 0, 0, c.width, c.height);
+      frame(c.toDataURL('image/jpeg', 0.7).split(',')[1]);
+    }, 2000);
+  } catch (e) { ui('కెమెరా తెరవలేకపోయాను: ' + e.name); }
+}
 function mute(p) {
   paused = p;
   if (!p) { streamMic(); return; }
@@ -42,7 +60,7 @@ function start(key, voice) {
   ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(key));
   ws.onopen = function () {
     ws.send(JSON.stringify({ setup: { model: 'models/gemini-3.8-live', generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || 'Kore' } } } }, outputAudioTranscription: {}, inputAudioTranscription: {},
-      tools: [{ functionDeclarations: [{ name: 'phone_task', description: 'Do something on the user phone: open an app, call, message, alarm, search or tap. Call when the user asks for an action, and also when they answer a confirmation: then pass exactly confirm or cancel. When the user answers a pending call or message, call it with command exactly confirm or cancel.',
+      tools: [{ functionDeclarations: [{ name: 'phone_task', description: 'Do something on the user phone: open an app, call, message, alarm, search or tap. Call when the user asks for an action, including creating an image or prompt in Gemini or ChatGPT, and also when they answer a confirmation: then pass exactly confirm or cancel. When the user answers a pending call or message, call it with command exactly confirm or cancel.',
         parameters: { type: 'OBJECT', properties: { command: { type: 'STRING', description: 'The request in the user own words and language' } }, required: ['command'] } }] }],
       systemInstruction: { parts: [{ text: 'You are Nova, a friendly voice assistant. Reply briefly in the language the user speaks, usually Telugu. The current date and time is ' + new Date().toString() + '. You may receive screenshots of the user screen; use them when asked, and ignore the Nova overlay in them.' }] } } }));
   };

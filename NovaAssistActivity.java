@@ -158,7 +158,18 @@ public class NovaAssistActivity extends Activity {
         ball.setStroke(dp(3), 0x55FFFFFF);
         orb.setBackground(ball);
         orb.setOnClickListener(v -> {
-            if (engine != null) return;
+            if (engine != null) { pauseBtn.performClick(); return; }
+            if (voice != null) voice.stop();
+            handler.removeCallbacks(again);
+            handler.removeCallbacks(listenSoon);
+            if (listening) {
+                listening = false;
+                paused = true;
+                if (rec != null) rec.cancel();
+                input.setHint("మైక్ ఆఫ్ (బాల్ నొక్కితే ఆన్)");
+                return;
+            }
+            waited = 60; /* a tap means listen now */
             if (MainActivity.self != null) MainActivity.self.eval("window.speechSynthesis&&speechSynthesis.cancel()", null);
             tries = 0; paused = false; listen();
         });
@@ -329,6 +340,20 @@ public class NovaAssistActivity extends Activity {
             realLive();
         });
         card.addView(voiceBtn);
+        final TextView camBtn = button("📷 కెమెరా ఆన్", null);
+        camBtn.setOnClickListener(v -> {
+            if (engine == null) return;
+            if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 2);
+                return;
+            }
+            boolean on = camBtn.getText().toString().endsWith("ఆన్");
+            camBtn.setText(on ? "📷 కెమెరా ఆఫ్" : "📷 కెమెరా ఆన్");
+            if (on && share) { share = false; paintShare(); }
+            engine.setLayoutParams(on ? new LinearLayout.LayoutParams(-1, dp(220)) : new LinearLayout.LayoutParams(1, 1));
+            engine.evaluateJavascript("camera(" + on + ")", null);
+        });
+        card.addView(camBtn);
         panel.addView(card, 0, new LinearLayout.LayoutParams(-1, -2));
         ((LinearLayout) orb.getParent()).setGravity(Gravity.END);
         LinearLayout controls = (LinearLayout) orb.getParent();
@@ -510,6 +535,7 @@ public class NovaAssistActivity extends Activity {
         wm.addView(b, p);
         ball = b;
         if (engine != null) {
+            engine.evaluateJavascript("camera(false)", null); /* no camera while only the ball shows */
             detachEngine();
             wm.addView(engine, new android.view.WindowManager.LayoutParams(1, 1,
                     android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -699,7 +725,7 @@ public class NovaAssistActivity extends Activity {
     private boolean openIfAsked(String cmd) {
         String t = cmd.toLowerCase().replace("\u200c", "");
         if (!t.matches("(?s).*(open|launch|ఓపెన్|ఒపెన్|తెరువు|తెరవు|తెరిచి|తెరవండి).*")
-                || t.matches("(?s).*(send|type|search|message to|పంపు|టైప్|వెతుకు| and ).*")) return false;
+                || t.matches("(?s).*(image|photo|prompt|ఇమేజ్|ప్రాంప్ట్|send|type|search|message to|పంపు|టైప్|వెతుకు| and ).*")) return false;
         String name = t.replaceAll("\\bopen\\b|\\blaunch\\b|\\bplease\\b|\\bthe\\b|\\bapp\\b|ఓపెన్|ఒపెన్|తెరువు|తెరవు|తెరిచి|తెరవండి|చెయ్యండి|చేయండి|చెయ్యి|చేయి|చెయ్|యాప్|ని |[.!?,]", " ").replaceAll("\\s+", "");
         String[][] telugu = {{"వాట్సాప్", "whatsapp"}, {"వాట్సప్", "whatsapp"}, {"ఇన్స్టాగ్రామ్", "instagram"}, {"ఇన్స్టా", "instagram"},
                 {"యూట్యూబ్", "youtube"}, {"ఫేస్బుక్", "facebook"}, {"టెలిగ్రామ్", "telegram"}, {"క్రోమ్", "chrome"}, {"కెమెరా", "camera"},
@@ -831,29 +857,42 @@ public class NovaAssistActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] r) {
-        if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) listen();
+        if (code == 1 && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) listen();
     }
+
+    private boolean listening;
+    private int waited;
+    private final Runnable listenSoon = () -> listen();
 
     private void listen() {
         if (paused) return;
+        /* Never open the mic while NOVA (or any audio) is playing, or it hears itself. */
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if ((am.isMusicActive() || (voice != null && voice.isSpeaking())) && ++waited < 60) {
+            handler.removeCallbacks(listenSoon);
+            handler.postDelayed(listenSoon, 700);
+            return;
+        }
+        waited = 0;
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { input.setHint("Type your command"); return; }
         handler.removeCallbacksAndMessages(null);
         waiting = false;
         if (rec != null) rec.destroy();
         rec = SpeechRecognizer.createSpeechRecognizer(this);
         rec.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle b) { input.setHint("Listening…"); }
+            public void onReadyForSpeech(Bundle b) { listening = true; input.setHint("Listening… (ఆపడానికి బాల్ నొక్కండి)"); }
             public void onRmsChanged(float db) { float s = 1f + Math.max(0, db) / 18f; orb.setScaleX(s); orb.setScaleY(s); }
             public void onPartialResults(Bundle b) { String s = first(b); if (s != null) input.setText(s); }
             public void onResults(Bundle b) { String s = first(b); if (s != null) { tries = 0; send(s); } }
             public void onError(int e) {
+                listening = false;
                 orb.setScaleX(1f); orb.setScaleY(1f);
                 input.setHint("Ask Nova");
-                if (!waiting && !paused && (++tries <= 3 || live)) handler.postDelayed(() -> listen(), 700);
+                if (!waiting && !paused && (++tries <= 1 || live)) handler.postDelayed(() -> listen(), 700);
             }
             public void onBeginningOfSpeech() {}
             public void onBufferReceived(byte[] x) {}
-            public void onEndOfSpeech() { orb.setScaleX(1f); orb.setScaleY(1f); }
+            public void onEndOfSpeech() { listening = false; orb.setScaleX(1f); orb.setScaleY(1f); }
             public void onEvent(int t, Bundle b) {}
         });
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -897,7 +936,7 @@ public class NovaAssistActivity extends Activity {
             });
             return;
         }
-        if (!chatJob && !c.toLowerCase().matches("(?s).*(open|call|send|confirm|cancel|yes|no|sms|కన్ఫర్మ్|క్యాన్సిల్|అవును|సరే|వద్దు|మెసేజ్|play|alarm|timer|remind|torch|volume|message|తెరువు|తెరిచి|ఓపెన్|కాల్|పంపు|పెట్టు|చేయి|వేయి|ఆపు|అలారం).*")) {
+        if (!chatJob && !c.toLowerCase().matches("(?s).*(open|call|image|photo|picture|poster|wallpaper|logo|prompt|ఇమేజ్|ఫోటో|బొమ్మ|పోస్టర్|ప్రాంప్ట్|send|confirm|cancel|yes|no|sms|కన్ఫర్మ్|క్యాన్సిల్|అవును|సరే|వద్దు|మెసేజ్|play|alarm|timer|remind|torch|volume|message|తెరువు|తెరిచి|ఓపెన్|కాల్|పంపు|పెట్టు|చేయి|వేయి|ఆపు|అలారం).*")) {
             askScreen(c, null);
             return;
         }

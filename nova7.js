@@ -77,7 +77,7 @@
   var VISION = { gemini: 1, openai: 1, grok: 1, custom: 1, meta: 1 };
   function post(url, headers, body, ms) {
     var ac = new AbortController(); S.ac = ac;
-    var t = setTimeout(function () { try { ac.abort(); } catch (e) {} }, ms || 90000);
+    var t = setTimeout(function () { try { ac.abort(); } catch (e) {} }, ms || 30000);
     return fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ac.signal })
       .then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
   }
@@ -113,12 +113,14 @@
   async function llm(sys, user, img, json) {
     if (typeof cfg === 'undefined' || typeof cand !== 'function') throw new Error('AI settings not found');
     if (navigator.onLine === false) throw new Error('offline');
-    var ids = cand(); if (img) { var v = ids.filter(function (x) { return VISION[x]; }); if (v.length) ids = v; else img = null; }
-    if (!ids.length) throw new Error('No AI provider is set up');
+    var ids = cand(), tries = [];
+    if (img) ids.forEach(function (x) { if (VISION[x]) tries.push([x, img]); });
+    ids.forEach(function (x) { tries.push([x, null]); }); /* text-only fallback: the screen's elements are in the prompt */
+    if (!tries.length) throw new Error('No AI provider is set up');
     var last;
-    for (var i = 0; i < ids.length; i++) {
-      try { return await callProv(ids[i], sys, user, img, json); }
-      catch (e) { last = e; if (e.name === 'AbortError' || S.cancel) throw e; }
+    for (var i = 0; i < tries.length; i++) {
+      try { return await callProv(tries[i][0], sys, user, tries[i][1], json); }
+      catch (e) { last = e; if (S.cancel || S.nudge) throw e; } /* a slow provider must not stop the next one */
     }
     throw last;
   }
@@ -620,7 +622,7 @@
   }
   window.__novaPoll = function () {
     var s = window.speechSynthesis;
-    return { t: lastReply ? lastReply.textContent : '', busy: !!(s && (s.speaking || s.pending)) };
+    return { t: (window.__novaPending && window.__novaPending()) || (lastReply ? lastReply.textContent : ''), busy: !!(s && (s.speaking || s.pending)) };
   };
   async function lookAt(q, b64) {
     lastReply = null;
@@ -635,7 +637,7 @@
   window.__novaAssist = function (c) {
     lastReply = null;
     if (ACTIVE[S.state] && /^(stop|cancel|ఆపు|ఆపేయి)/i.test(String(c))) { agentOff(); return 'agent'; }
-    if (/scroll|\btap\b|click|స్క్రోల్|క్లిక్|నొక్కు|తెరిచి|search .+ (in|on) |లో (వెతుకు|సెర్చ్)/i.test(String(c))) { run(c); return 'agent'; }
+    if (!/whatsapp|వాట్సాప్|వాట్సప్|sms|మెసేజ్|message/i.test(String(c)) && /scroll|\btap\b|click|స్క్రోల్|క్లిక్|నొక్కు|తెరిచి|search .+ (in|on) |లో (వెతుకు|సెర్చ్)/i.test(String(c))) { run(c); return 'agent'; }
     if (window.__novaCmd) window.__novaCmd(c, 0, false);
     return 'chat';
   };
@@ -728,6 +730,29 @@
   }
   var bar = $('nvChips') || document.querySelector('.quick');
   if (bar && AG && !$('novaCCbtn')) el('button', '🛡️ Control Center', bar, center).id = 'novaCCbtn';
+
+  /* "create an image of a Dodge car in ChatGPT" -> write a professional prompt and put it in that app's box. */
+  function imageAsk(text) {
+    var t = String(text || '');
+    if (!/image|photo|picture|poster|wallpaper|logo|prompt|ఇమేజ్|ఫోటో|చిత్రం|బొమ్మ|పోస్టర్|ప్రాంప్ట్/i.test(t)) return null;
+    if (!/create|generate|make|draw|design|ready|క్రియేట్|జనరేట్|తయారు|గీయి|డిజైన్|రెడీ/i.test(t)) return null;
+    return /chat ?gpt|చాట్ ?జీ ?పీ ?టీ/i.test(t) ? ['com.openai.chatgpt', 'ChatGPT'] : ['com.google.android.apps.bard', 'Gemini'];
+  }
+  setTimeout(function () {
+    var base = window.send;
+    if (typeof base !== 'function' || !AG) return;
+    window.send = function (raw) {
+      var box = document.getElementById('prompt'), text = String(raw != null ? raw : (box ? box.value : '')).trim(), to = imageAsk(text);
+      if (!to) return base.apply(this, arguments);
+      if (box) box.value = '';
+      window.addMsg(text, 'YOU');
+      say(to[1] + ' కోసం prompt తయారు చేస్తున్నాను…');
+      S.cancel = false;
+      return llm('You write image-generation prompts. Reply with only the final prompt, in English, under 120 words: subject, setting, composition, camera or art style, lighting, colours and detail. Start with "Create an image of". Do not mention any app.', text, null, false)
+        .then(function (p) { p = String(p).trim(); return AG.shareText({ pkg: to[0], text: p }).then(function () { say(to[1] + ' లో prompt పెట్టాను. చూసి Send నొక్కండి.'); }); })
+        .catch(function (e) { say('Prompt పెట్టలేకపోయాను: ' + clip(e.message || e, 120)); });
+    };
+  }, 1500);
 
   window.NovaAgent = { run: run, stop: agentOff, off: agentOff, open: panel, pause: pauseTask, resume: resumeTask, describe: describe, state: function () { return S.state; }, session: function () { return { state: S.state, goal: S.goal, current: S.cur, paused: S.paused, steps: S.steps, packageName: S.pkg, active: !!ACTIVE[S.state] }; }, version: '7.0.0' };
 })();

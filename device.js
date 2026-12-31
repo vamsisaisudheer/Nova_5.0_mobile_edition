@@ -66,7 +66,8 @@
     var ok = mkBtn('✔ Confirm'), no = mkBtn('✖ Cancel');
     row.appendChild(ok); row.appendChild(no);
     (bub.parentElement || bub).appendChild(row);
-    pend6 = { key: key, run: run, row: row, at: Date.now() };
+    pend6 = { key: key, run: run, row: row, at: Date.now(), text: title + '\n' + detail + '\n\n"కన్ఫర్మ్" లేదా "క్యాన్సిల్" చెప్పండి' };
+    window.__novaPending = function () { return pend6 ? pend6.text : ''; };
     ok.onclick = doConfirm; no.onclick = function () { cancelPending(); };
     try { speak(title + ' Say yes to confirm.'); } catch (e) {}
   }
